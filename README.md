@@ -1,6 +1,5 @@
-
 <p align="center">
-  <img src="assets/branding/port2k-logo.png"
+  <img src="assets/branding/Port2KLogo.png"
        alt="Port2K" width="450">
 </p>
 
