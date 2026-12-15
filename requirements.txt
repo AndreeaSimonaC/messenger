@@ -1,0 +1,2 @@
+# Port2K project dependencies
+# Phase 0: Python standard library only.
