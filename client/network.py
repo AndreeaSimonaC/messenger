@@ -416,3 +416,39 @@ class MessengerClient:
             pass
         finally:
             self._close()
+
+    def set_status(self, status: str) -> str:
+        """Update the authenticated account's presence status.
+
+        Args:
+            status: Requested presence status.
+
+        Returns:
+            Presence status confirmed by the server.
+
+        Raises:
+            RequestError: If the status update is rejected.
+            ValueError: If the returned status is invalid.
+            OSError: If communication fails.
+        """
+        response = self._request({
+            "type": "set_status",
+            "status": status,
+        }, "status_success")
+
+        updated_status = response.get("status")
+
+        if (
+            not isinstance(updated_status, str)
+            or updated_status != status
+            or updated_status not in (
+                "Available", "Busy", "Away", "Invisible",
+            )
+            or self.user is None
+        ):
+            self._close()
+            raise ValueError("Invalid presence response.")
+
+        self.user["status"] = updated_status
+
+        return updated_status

@@ -14,11 +14,12 @@ class NetworkWorker(QObject):
         login_succeeded: Emit the authenticated user profile.
         signup_succeeded: Emit the newly registered username.
         logout_succeeded: Notify the GUI that the session ended.
-        search_succeeded: Emit the discovered contact profile.
-        add_contact_succeeded: Notify the GUI of a sent request.
-        friend_requests_received: Emit incoming friendship requests.
-        friend_request_responded: Emit the processed ID and decision.
-        friends_received: Emit the list of accepted contacts.
+        search_succeeded: Emit the matching user profile.
+        add_contact_succeeded: Confirm a friend request.
+        friend_requests_received: Emit incoming friend requests.
+        friend_request_responded: Confirm a friend request response.
+        friends_received: Emit the current friend list.
+        status_succeeded: Emit the confirmed presence status.
         failed: Emit the failed operation and its error message.
         connection_lost: Notify the GUI of a lost connection.
     """
@@ -31,6 +32,7 @@ class NetworkWorker(QObject):
     friend_requests_received = Signal(list)
     friend_request_responded = Signal(str, bool)
     friends_received = Signal(list)
+    status_succeeded = Signal(str)
     failed = Signal(str, str)
     connection_lost = Signal()
 
@@ -92,10 +94,10 @@ class NetworkWorker(QObject):
 
     @Slot(str)
     def search_user(self, username: str) -> None:
-        """Search for a user through the authenticated connection.
+        """Search for an account by username.
 
         Args:
-            username: Port2K username to search for.
+            username: Requested Port2K username.
         """
         try:
             user = self._client.search_user(username)
@@ -110,10 +112,10 @@ class NetworkWorker(QObject):
 
     @Slot(str)
     def add_contact(self, receiver_id: str) -> None:
-        """Send a friendship request through the server.
+        """Send a friend request to another user.
 
         Args:
-            receiver_id: Permanent identifier of the contact.
+            receiver_id: Permanent identifier of the recipient.
         """
         try:
             self._client.add_contact(receiver_id)
@@ -128,7 +130,7 @@ class NetworkWorker(QObject):
 
     @Slot()
     def refresh_friend_requests(self) -> None:
-        """Retrieve incoming requests for the current account."""
+        """Retrieve incoming friend requests for the current account."""
         if self._client.user is None:
             return
 
@@ -144,19 +146,16 @@ class NetworkWorker(QObject):
         self.friend_requests_received.emit(requests)
 
     @Slot(str, bool)
-    def respond_friend_request(
-        self, friendship_id: str, accepted: bool,
-    ) -> None:
-        """Accept or decline an incoming friendship request.
+    def respond_friend_request(self, friendship_id: str,
+                               accepted: bool) -> None:
+        """Accept or decline an incoming friend request.
 
         Args:
-            friendship_id: Identifier of the pending request.
-            accepted: True to accept or False to decline.
+            friendship_id: Identifier of the friendship request.
+            accepted: Whether the request should be accepted.
         """
         try:
-            self._client.respond_friend_request(
-                friendship_id, accepted,
-            )
+            self._client.respond_friend_request(friendship_id, accepted)
         except RequestError as error:
             self.failed.emit("respond_friend_request", str(error))
             return
@@ -172,7 +171,7 @@ class NetworkWorker(QObject):
 
     @Slot()
     def refresh_friends(self) -> None:
-        """Retrieve accepted contacts for the current account."""
+        """Retrieve accepted friends and their presence statuses."""
         if self._client.user is None:
             return
 
@@ -186,6 +185,24 @@ class NetworkWorker(QObject):
             return
 
         self.friends_received.emit(friends)
+
+    @Slot(str)
+    def set_status(self, status: str) -> None:
+        """Update the authenticated user's presence status.
+
+        Args:
+            status: Requested presence status.
+        """
+        try:
+            confirmed = self._client.set_status(status)
+        except RequestError as error:
+            self.failed.emit("set_status", str(error))
+            return
+        except (OSError, ValueError):
+            self._handle_connection_loss()
+            return
+
+        self.status_succeeded.emit(confirmed)
 
     def _handle_connection_loss(self) -> None:
         """Stop the heartbeat and report a lost connection."""

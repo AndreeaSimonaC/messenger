@@ -72,3 +72,31 @@ class SessionRegistry:
         """
         with self._lock:
             return len(self._sessions)
+
+    def update_status(
+        self, user_id: str, client_id: str, status: str,
+    ) -> bool:
+        """Update the presence of an authenticated session.
+
+        Args:
+            user_id: Permanent identifier of the account.
+            client_id: Identifier of the owning connection.
+            status: Requested presence status.
+
+        Returns:
+            True if updated, otherwise False.
+        """
+        if status not in (
+            "Available", "Busy", "Away", "Invisible",
+        ):
+            return False
+
+        with self._lock:
+            session = self._sessions.get(user_id)
+
+            if session is None or session["client_id"] != client_id:
+                return False
+
+            session["status"] = status
+
+            return True

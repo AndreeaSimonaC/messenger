@@ -24,6 +24,7 @@ class ApplicationController(QObject):
     add_contact_requested = Signal(str)
     friend_requests_requested = Signal()
     friend_response_requested = Signal(str, bool)
+    status_requested = Signal(str)
 
     def __init__(self) -> None:
         """Initialize application windows and connect signals."""
@@ -46,12 +47,11 @@ class ApplicationController(QObject):
         self.signup.signup_requested.connect(self.handle_signup)
 
         self.buddy_list.logout_requested.connect(self.handle_logout)
-        self.buddy_list.add_contact_requested.connect(
-            self.show_add_contact,
-        )
+        self.buddy_list.add_contact_requested.connect(self.show_add_contact)
         self.buddy_list.friend_requests_requested.connect(
             self.show_friend_requests,
         )
+        self.buddy_list.status_change_requested.connect(self.handle_status)
 
         self.add_contact.search_requested.connect(
             self.search_user_requested.emit,
@@ -77,13 +77,13 @@ class ApplicationController(QObject):
 
         self.search_user_requested.connect(self._worker.search_user)
         self.add_contact_requested.connect(self._worker.add_contact)
-
         self.friend_requests_requested.connect(
             self._worker.refresh_friend_requests,
         )
         self.friend_response_requested.connect(
             self._worker.respond_friend_request,
         )
+        self.status_requested.connect(self._worker.set_status)
 
         self._worker.login_succeeded.connect(self._login_success)
         self._worker.signup_succeeded.connect(self._signup_success)
@@ -99,7 +99,7 @@ class ApplicationController(QObject):
             self._friend_response_success,
         )
         self._worker.friends_received.connect(self._update_friends)
-
+        self._worker.status_succeeded.connect(self._status_success)
         self._worker.failed.connect(self._request_failed)
         self._worker.connection_lost.connect(self._connection_lost)
 
@@ -115,13 +115,13 @@ class ApplicationController(QObject):
 
         self.add_contact.reset()
         self.add_contact.reject()
-
         self.friend_requests.reset()
         self.friend_requests.reject()
-        self._pending_requests.clear()
 
+        self._pending_requests.clear()
         self.buddy_list.set_request_count(0)
         self.buddy_list.clear_friends()
+        self.buddy_list.reset_status()
 
         self.login.show()
         self.signup.hide()
@@ -152,7 +152,7 @@ class ApplicationController(QObject):
 
     @Slot()
     def show_add_contact(self) -> None:
-        """Display contact discovery for an authenticated account."""
+        """Display the contact search dialog."""
         if not self._signed_in:
             QMessageBox.information(
                 self.buddy_list, "Add a Contact",
@@ -168,7 +168,7 @@ class ApplicationController(QObject):
 
     @Slot()
     def show_friend_requests(self) -> None:
-        """Display incoming requests for an authenticated account."""
+        """Display incoming friend requests."""
         if not self._signed_in:
             QMessageBox.information(
                 self.buddy_list, "Friend Requests",
@@ -218,6 +218,16 @@ class ApplicationController(QObject):
         self.buddy_list.setEnabled(False)
         self.logout_requested.emit()
 
+    @Slot(str)
+    def handle_status(self, status: str) -> None:
+        """Forward a presence update to the network worker.
+
+        Args:
+            status: Requested presence status.
+        """
+        if self._signed_in:
+            self.status_requested.emit(status)
+
     @Slot(dict)
     def _login_success(self, user: dict[str, str]) -> None:
         """Display the authenticated user's buddy list.
@@ -252,17 +262,17 @@ class ApplicationController(QObject):
 
     @Slot(dict)
     def _search_success(self, user: dict[str, str]) -> None:
-        """Display the contact returned by the server.
+        """Display the account found by the server.
 
         Args:
-            user: Public user profile and friendship status.
+            user: Matching public user profile.
         """
         if self._signed_in:
             self.add_contact.show_result(user)
 
     @Slot()
     def _add_contact_success(self) -> None:
-        """Confirm that the friendship request was sent."""
+        """Confirm that a friend request was sent."""
         if self._signed_in:
             self.add_contact.show_request_sent()
 
@@ -270,24 +280,22 @@ class ApplicationController(QObject):
     def _update_friend_requests(
         self, requests: list[dict[str, str]],
     ) -> None:
-        """Update the cached requests and graphical notification.
+        """Update incoming requests and their notification count.
 
         Args:
-            requests: Incoming requests returned by the server.
+            requests: Current incoming friend requests.
         """
         if not self._signed_in:
             return
 
         self._pending_requests = requests
-
         self.buddy_list.set_request_count(len(requests))
         self.friend_requests.set_requests(requests)
 
     @Slot(str, bool)
-    def _friend_response_success(
-        self, friendship_id: str, accepted: bool,
-    ) -> None:
-        """Remove a processed request and display confirmation.
+    def _friend_response_success(self, friendship_id: str,
+                                 accepted: bool) -> None:
+        """Update the interface after responding to a request.
 
         Args:
             friendship_id: Identifier of the processed request.
@@ -306,13 +314,23 @@ class ApplicationController(QObject):
 
     @Slot(list)
     def _update_friends(self, friends: list[dict[str, str]]) -> None:
-        """Update the authenticated account's graphical contact list.
+        """Display accepted friends and their presence statuses.
 
         Args:
-            friends: Accepted contacts returned by the server.
+            friends: Current friend list received from the server.
         """
         if self._signed_in:
             self.buddy_list.set_friends(friends)
+
+    @Slot(str)
+    def _status_success(self, status: str) -> None:
+        """Display the presence status confirmed by the server.
+
+        Args:
+            status: Confirmed presence status.
+        """
+        if self._signed_in:
+            self.buddy_list.set_confirmed_status(status)
 
     @Slot()
     def _logout_success(self) -> None:
@@ -369,6 +387,10 @@ class ApplicationController(QObject):
                 self.buddy_list.statusBar().showMessage(
                     f"Unable to refresh contacts: {message}", 5000,
                 )
+
+        elif operation == "set_status":
+            if self._signed_in:
+                self.buddy_list.show_status_error(message)
 
     @Slot()
     def shutdown(self) -> None:

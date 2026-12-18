@@ -1,4 +1,4 @@
-"""Provide the main Port2K buddy list and contact preview."""
+"""Provide the Port2K buddy list and presence controls."""
 
 from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPixmap
@@ -40,19 +40,20 @@ def create_status_icon(status: str, size: int = 18) -> QIcon:
     """Create a colored icon representing a presence status.
 
     Args:
-        status: Contact presence status.
-        size: Icon size in pixels.
+        status: Presence status to represent.
+        size: Icon dimensions in pixels.
 
     Returns:
-        Icon containing a colored presence indicator.
+        Generated presence icon.
     """
     pixmap = QPixmap(size, size)
     pixmap.fill(Qt.GlobalColor.transparent)
 
+    color = QColor(STATUS_COLORS.get(status, "#AAAAAA"))
+
     painter = QPainter(pixmap)
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
 
-    color = QColor(STATUS_COLORS.get(status, "#AAAAAA"))
     painter.setBrush(color)
     painter.setPen(color.darker(140))
     painter.drawEllipse(1, 1, size - 3, size - 3)
@@ -69,23 +70,28 @@ def create_status_icon(status: str, size: int = 18) -> QIcon:
 
 
 class BuddyListWindow(QMainWindow):
-    """Display the messenger profile, activities and contact groups.
+    """Display the user profile, presence and contact list.
 
     Signals:
-        logout_requested: Request a return to the sign-in window.
-        add_contact_requested: Request the contact discovery dialog.
-        friend_requests_requested: Request the friendship dialog.
+        logout_requested: Request the end of the current session.
+        add_contact_requested: Request the contact search dialog.
+        friend_requests_requested: Request incoming friend requests.
+        status_change_requested: Request a presence status update.
     """
 
     logout_requested = Signal()
     add_contact_requested = Signal()
     friend_requests_requested = Signal()
+    status_change_requested = Signal(str)
 
     def __init__(self) -> None:
         """Initialize the buddy list window."""
         super().__init__()
 
         self._friends: list[dict[str, str]] | None = None
+        self._authenticated = False
+        self._confirmed_status = "Offline"
+        self._status_pending = False
 
         self.setObjectName("buddyWindow")
         self.setWindowTitle("Port2K Messenger - Preview")
@@ -95,7 +101,7 @@ class BuddyListWindow(QMainWindow):
         self._build_ui()
 
     def _build_ui(self) -> None:
-        """Construct and arrange the main messenger components."""
+        """Create and arrange the main buddy list sections."""
         central = QWidget()
         central.setObjectName("buddyCentral")
 
@@ -109,7 +115,6 @@ class BuddyListWindow(QMainWindow):
         header_layout = QVBoxLayout(header)
         header_layout.setContentsMargins(10, 10, 10, 8)
         header_layout.setSpacing(8)
-
         header_layout.addWidget(self._create_profile())
         header_layout.addWidget(self._create_toolbar())
 
@@ -143,16 +148,16 @@ class BuddyListWindow(QMainWindow):
 
         self.setCentralWidget(central)
         self._create_menu()
-
         self.statusBar().showMessage("Preview mode | Demo contacts")
 
     def _create_profile(self) -> QWidget:
-        """Create the user profile and presence controls.
+        """Create the profile and presence controls.
 
         Returns:
-            Widget containing the avatar and profile details.
+            Widget containing the current user profile.
         """
         panel = QWidget()
+
         layout = QHBoxLayout(panel)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(10)
@@ -164,14 +169,14 @@ class BuddyListWindow(QMainWindow):
 
         pixmap = QPixmap(str(ICON_PATH))
 
-        if not pixmap.isNull():
+        if pixmap.isNull():
+            avatar.setText("Guest")
+        else:
             avatar.setPixmap(pixmap.scaled(
                 64, 64,
                 Qt.AspectRatioMode.KeepAspectRatio,
                 Qt.TransformationMode.SmoothTransformation,
             ))
-        else:
-            avatar.setText("Guest")
 
         layout.addWidget(avatar)
 
@@ -179,21 +184,21 @@ class BuddyListWindow(QMainWindow):
         profile.setSpacing(4)
 
         self.display_name = QLabel("Guest")
-        self.display_name.setTextFormat(Qt.TextFormat.PlainText)
         self.display_name.setObjectName("profileName")
+        self.display_name.setTextFormat(Qt.TextFormat.PlainText)
 
         self.status = QComboBox()
         self.status.setObjectName("presenceCombo")
 
-        for status in STATUS_COLORS:
-            self.status.addItem(create_status_icon(status), status)
+        self._configure_status("Offline")
 
-        self.status.setCurrentText("Offline")
         self.status.currentTextChanged.connect(self._change_status)
 
         self.status_message = QLineEdit()
         self.status_message.setObjectName("personalMessage")
-        self.status_message.setPlaceholderText("Share a status message...")
+        self.status_message.setPlaceholderText(
+            "Share a status message..."
+        )
         self.status_message.setMaxLength(100)
 
         profile.addWidget(self.display_name)
@@ -205,10 +210,10 @@ class BuddyListWindow(QMainWindow):
         return panel
 
     def _create_toolbar(self) -> QWidget:
-        """Create the messenger activity toolbar.
+        """Create shortcuts for messenger activities.
 
         Returns:
-            Widget containing activity buttons.
+            Widget containing the activity buttons.
         """
         toolbar = QWidget()
         layout = QHBoxLayout(toolbar)
@@ -232,12 +237,14 @@ class BuddyListWindow(QMainWindow):
             button.setIcon(self.style().standardIcon(icon))
             button.setIconSize(QSize(26, 26))
             button.setToolButtonStyle(
-                Qt.ToolButtonStyle.ToolButtonTextUnderIcon
+                Qt.ToolButtonStyle.ToolButtonTextUnderIcon,
             )
 
             if name == "Add":
                 button.setToolTip("Add a Contact")
-                button.clicked.connect(self.add_contact_requested.emit)
+                button.clicked.connect(
+                    self.add_contact_requested.emit,
+                )
             else:
                 button.setToolTip(f"{name} - coming soon")
                 button.clicked.connect(self._show_feature_notice)
@@ -247,10 +254,10 @@ class BuddyListWindow(QMainWindow):
         return toolbar
 
     def _create_contacts(self) -> QTreeWidget:
-        """Create the contact tree and populate preview contacts.
+        """Create the contact tree.
 
         Returns:
-            Tree widget containing expandable contact groups.
+            Tree widget containing contact groups.
         """
         self.contacts = QTreeWidget()
         self.contacts.setObjectName("contactTree")
@@ -272,14 +279,15 @@ class BuddyListWindow(QMainWindow):
         others = self._add_group("Other Contacts (0/1)")
 
         self._add_contact(friends, "Alpha", "Available", "Hey there!")
-        self._add_contact(friends, "Bravo", "Available", "Listening to music")
+        self._add_contact(
+            friends, "Bravo", "Available", "Listening to music",
+        )
         self._add_contact(friends, "Charlie", "Busy", "Studying...")
         self._add_contact(friends, "Delta", "Offline")
         self._add_contact(friends, "Echo", "Offline")
 
         self._add_contact(family, "Foxtrot", "Away", "Be right back")
         self._add_contact(family, "Golf", "Offline")
-
         self._add_contact(others, "Hotel", "Offline")
 
         friends.setExpanded(True)
@@ -287,13 +295,13 @@ class BuddyListWindow(QMainWindow):
         others.setExpanded(False)
 
     def _add_group(self, name: str) -> QTreeWidgetItem:
-        """Add a top-level contact group to the tree.
+        """Create a contact group.
 
         Args:
-            name: Display name of the contact group.
+            name: Name displayed for the group.
 
         Returns:
-            Newly created group item.
+            Created contact group item.
         """
         group = QTreeWidgetItem(self.contacts, [name])
 
@@ -306,10 +314,8 @@ class BuddyListWindow(QMainWindow):
 
         return group
 
-    def _add_contact(
-        self, group: QTreeWidgetItem, name: str,
-        status: str, message: str = "",
-    ) -> None:
+    def _add_contact(self, group: QTreeWidgetItem, name: str,
+                     status: str, message: str = "") -> None:
         """Add a demonstration contact to a group.
 
         Args:
@@ -329,17 +335,16 @@ class BuddyListWindow(QMainWindow):
         if status == "Offline":
             item.setForeground(0, QColor("#999999"))
 
-    def _add_friend(
-        self, group: QTreeWidgetItem, friend: dict[str, str],
-    ) -> QTreeWidgetItem:
-        """Add an accepted contact with public presence information.
+    def _add_friend(self, group: QTreeWidgetItem,
+                    friend: dict[str, str]) -> QTreeWidgetItem:
+        """Add an authenticated user's friend to the contact tree.
 
         Args:
             group: Parent contact group.
-            friend: Public friend profile returned by the server.
+            friend: Public friend profile and presence information.
 
         Returns:
-            Newly created friend item.
+            Created friend item.
         """
         name = friend["display_name"]
         username = friend["username"]
@@ -354,15 +359,16 @@ class BuddyListWindow(QMainWindow):
 
         item.setIcon(0, create_status_icon(status))
         item.setSizeHint(0, QSize(0, 42))
+
         item.setData(0, NAME_ROLE, name)
         item.setData(0, USERNAME_ROLE, username)
         item.setData(0, USER_ID_ROLE, friend["user_id"])
+        item.setData(0, FRIENDSHIP_ID_ROLE, friend["friendship_id"])
         item.setData(0, STATUS_ROLE, status)
-        item.setData(
-            0, FRIENDSHIP_ID_ROLE, friend["friendship_id"],
-        )
 
-        item.setToolTip(0, f"Port2K ID: {username}\nStatus: {status}")
+        item.setToolTip(
+            0, f"Port2K ID: {username}\nStatus: {status}",
+        )
 
         if status == "Offline":
             item.setForeground(0, QColor("#999999"))
@@ -370,10 +376,10 @@ class BuddyListWindow(QMainWindow):
         return item
 
     def _create_banner(self) -> QFrame:
-        """Create the bottom Port2K promotional banner.
+        """Create the Port2K branding banner.
 
         Returns:
-            Frame containing the logo and application slogan.
+            Frame containing the logo and slogan.
         """
         banner = QFrame()
         banner.setObjectName("buddyBanner")
@@ -393,7 +399,7 @@ class BuddyListWindow(QMainWindow):
         return banner
 
     def _create_menu(self) -> None:
-        """Create the messenger navigation and activity menus."""
+        """Create the messenger menu bar."""
         messenger = self.menuBar().addMenu("Messenger")
         messenger.addAction("Sign Out", self.logout_requested.emit)
         messenger.addSeparator()
@@ -421,7 +427,7 @@ class BuddyListWindow(QMainWindow):
         help_menu.addAction("About Port2K", self._show_about)
 
     def _filter_contacts(self, query: str) -> None:
-        """Filter contacts by display name or Port2K username.
+        """Filter contacts by display name or username.
 
         Args:
             query: Search text entered by the user.
@@ -433,38 +439,74 @@ class BuddyListWindow(QMainWindow):
             visible = False
 
             for child_index in range(group.childCount()):
-                contact = group.child(child_index)
+                item = group.child(child_index)
 
-                name = str(contact.data(0, NAME_ROLE) or "")
-                username = str(contact.data(0, USERNAME_ROLE) or "")
+                name = str(item.data(0, NAME_ROLE) or "").casefold()
+                username = str(
+                    item.data(0, USERNAME_ROLE) or ""
+                ).casefold()
 
-                matches = (
-                    query in name.casefold()
-                    or query in username.casefold()
-                )
+                matches = query in name or query in username
+                item.setHidden(not matches)
 
-                contact.setHidden(not matches)
-                visible = visible or matches
+                if matches:
+                    visible = True
 
             group.setHidden(bool(query) and not visible)
 
             if query and visible:
                 group.setExpanded(True)
 
-    def _change_status(self, status: str) -> None:
-        """Update the local presence preview.
+    def _configure_status(self, status: str) -> None:
+        """Presence options without emitting signals.
 
         Args:
-            status: Selected demonstration presence status.
+            status: Presence status to select.
         """
-        self.statusBar().showMessage(f"Preview mode | {status}")
+        previous = self.status.blockSignals(True)
+
+        try:
+            self.status.clear()
+
+            for option in STATUS_COLORS:
+                if self._authenticated and option == "Offline":
+                    continue
+
+                self.status.addItem(create_status_icon(option), option)
+
+            self.status.setCurrentText(status)
+
+        finally:
+            self.status.blockSignals(previous)
+
+    def _change_status(self, status: str) -> None:
+        """Request a presence update or change the preview status.
+
+        Args:
+            status: Presence selected by the user.
+        """
+        if not self._authenticated:
+            self.statusBar().showMessage(f"Preview mode | {status}")
+            return
+
+        if self._status_pending or status == self._confirmed_status:
+            return
+
+        if status not in STATUS_COLORS or status == "Offline":
+            return
+
+        self._status_pending = True
+        self.status.setEnabled(False)
+
+        self.statusBar().showMessage("Updating status...")
+        self.status_change_requested.emit(status)
 
     def _open_contact(self, item: QTreeWidgetItem, column: int) -> None:
-        """Handle a double-click on a contact.
+        """Open a placeholder conversation for a selected contact.
 
         Args:
-            item: Selected tree item.
-            column: Clicked tree column.
+            item: Selected contact tree item.
+            column: Activated item column.
         """
         name = item.data(column, NAME_ROLE)
 
@@ -477,14 +519,14 @@ class BuddyListWindow(QMainWindow):
         )
 
     def _show_feature_notice(self) -> None:
-        """Explain that the selected feature is not available yet."""
+        """Display a notice for an upcoming feature."""
         QMessageBox.information(
             self, "Coming Soon",
-            "This feature will be available in a future phase.",
+            "This feature will be available in a future version.",
         )
 
     def _show_about(self) -> None:
-        """Display information about the Port2K messenger."""
+        """Display information about Port2K."""
         QMessageBox.about(
             self, "About Port2K",
             "Port2K v0.1.1\n\n"
@@ -493,7 +535,7 @@ class BuddyListWindow(QMainWindow):
         )
 
     def set_request_count(self, count: int) -> None:
-        """Update the incoming friendship request notification.
+        """Update the incoming friend request notification.
 
         Args:
             count: Number of pending incoming requests.
@@ -502,21 +544,24 @@ class BuddyListWindow(QMainWindow):
 
         self.requests_button.setText(text)
         self.requests_button.setVisible(count > 0)
-
         self.requests_action.setText(text)
 
     def set_profile(self, user: dict[str, str]) -> None:
-        """Display the authenticated user's profile.
+        """Display an authenticated user profile.
 
         Args:
-            user: Profile received from the Port2K server.
+            user: Authenticated user profile.
         """
+        self._authenticated = True
+        self._status_pending = False
+        self._confirmed_status = user["status"]
+
         self.setWindowTitle("Port2K Messenger")
         self.display_name.setText(user["display_name"])
         self.display_name.setToolTip(user["username"])
 
-        self.status.setCurrentText(user["status"])
-        self.status.setEnabled(False)
+        self._configure_status(self._confirmed_status)
+        self.status.setEnabled(True)
 
         self.status_message.clear()
         self.status_message.setEnabled(False)
@@ -524,16 +569,21 @@ class BuddyListWindow(QMainWindow):
         self.clear_friends()
         self.set_request_count(0)
 
-        self.statusBar().showMessage(f"Connected | {user['status']}")
+        self.statusBar().showMessage(
+            f"Connected | {self._confirmed_status}",
+        )
 
     def show_preview(self) -> None:
-        """Restore the guest profile and demonstration contacts."""
-        self.setWindowTitle("Port2K Messenger - Preview")
+        """Display demonstration contacts without authentication."""
+        self._authenticated = False
+        self._status_pending = False
+        self._confirmed_status = "Offline"
 
+        self.setWindowTitle("Port2K Messenger - Preview")
         self.display_name.setText("Guest")
         self.display_name.setToolTip("")
 
-        self.status.setCurrentText("Offline")
+        self._configure_status("Offline")
         self.status.setEnabled(True)
 
         self.status_message.clear()
@@ -542,15 +592,15 @@ class BuddyListWindow(QMainWindow):
         self._friends = None
         self.contacts.clear()
         self.search.clear()
+
         self.set_request_count(0)
         self._populate_preview_contacts()
 
         self.statusBar().showMessage("Preview mode | Demo contacts")
 
     def clear_friends(self) -> None:
-        """Remove cached contacts and reset the contact tree."""
+        """Remove the current account's contacts."""
         self._friends = None
-
         self.contacts.clear()
         self.search.clear()
 
@@ -558,29 +608,28 @@ class BuddyListWindow(QMainWindow):
         group.setExpanded(True)
 
     def set_friends(self, friends: list[dict[str, str]]) -> None:
-        """Display accepted contacts with their current presence.
+        """Display friends while preserving the contact tree state.
 
         Args:
-            friends: Accepted contact profiles from the server.
+            friends: Current accepted friends and presence statuses.
         """
         if self._friends == friends:
             return
 
         current_item = self.contacts.currentItem()
+        selected_id = None
 
-        selected_id = (
-            current_item.data(0, USER_ID_ROLE)
-            if current_item is not None else None
-        )
+        if current_item is not None:
+            selected_id = current_item.data(0, USER_ID_ROLE)
 
         previous_group = self.contacts.topLevelItem(0)
-
         expanded = (
             previous_group.isExpanded()
             if previous_group is not None else True
         )
 
-        scroll_position = self.contacts.verticalScrollBar().value()
+        scrollbar = self.contacts.verticalScrollBar()
+        scroll_position = scrollbar.value()
 
         self._friends = [friend.copy() for friend in friends]
 
@@ -589,7 +638,7 @@ class BuddyListWindow(QMainWindow):
             for friend in friends
         )
 
-        ordered_friends = sorted(
+        ordered = sorted(
             friends,
             key=lambda friend: (
                 friend["status"] == "Offline",
@@ -606,17 +655,52 @@ class BuddyListWindow(QMainWindow):
 
         selected_item = None
 
-        for friend in ordered_friends:
+        for friend in ordered:
             item = self._add_friend(group, friend)
 
             if friend["user_id"] == selected_id:
                 selected_item = item
 
         group.setExpanded(expanded)
-
         self._filter_contacts(self.search.text())
 
         if selected_item is not None:
             self.contacts.setCurrentItem(selected_item)
 
-        self.contacts.verticalScrollBar().setValue(scroll_position)
+        scrollbar.setValue(scroll_position)
+
+    def set_confirmed_status(self, status: str) -> None:
+        """Display the presence status confirmed by the server.
+
+        Args:
+            status: Confirmed presence status.
+        """
+        self._confirmed_status = status
+        self._status_pending = False
+
+        self._configure_status(status)
+        self.status.setEnabled(self._authenticated)
+
+        self.statusBar().showMessage(f"Connected | {status}")
+
+    def show_status_error(self, message: str) -> None:
+        """Restore the previous status after a rejected request.
+
+        Args:
+            message: Error returned by the server.
+        """
+        self.set_confirmed_status(self._confirmed_status)
+        self.statusBar().showMessage(message)
+
+    def reset_status(self) -> None:
+        """Reset presence controls after ending the current session."""
+        self._authenticated = False
+        self._status_pending = False
+        self._confirmed_status = "Offline"
+
+        self._configure_status("Offline")
+        self.status.setEnabled(False)
+        self.status_message.clear()
+        self.status_message.setEnabled(False)
+
+        self.statusBar().showMessage("Not connected")

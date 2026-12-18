@@ -121,6 +121,29 @@ def _process_auth_request(
 
         return {"type": "login_success", "user": session.copy()}
 
+    if message_type == "set_status":
+        if not session:
+            raise AuthenticationError("Not signed in.")
+
+        status = _read_text(message, "status")
+
+        if status not in (
+            "Available", "Busy", "Away", "Invisible",
+        ):
+            raise AuthenticationError("Invalid presence status.")
+
+        if not sessions.update_status(
+            session["user_id"], client_id, status,
+        ):
+            raise AuthenticationError("Unable to update presence.")
+
+        session["status"] = status
+
+        return {
+            "type": "status_success",
+            "status": status,
+        }
+
     if message_type == "logout":
         if not session:
             raise AuthenticationError("Not signed in.")
