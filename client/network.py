@@ -338,6 +338,52 @@ class MessengerClient:
             "accepted": accepted,
         }, "respond_friend_request_success")
 
+    def get_friends(self) -> list[dict[str, str]]:
+        """Retrieve the authenticated account's accepted contacts.
+
+        Returns:
+            List of validated public contact profiles.
+
+        Raises:
+            RequestError: If the operation is rejected.
+            ValueError: If the returned profiles are invalid.
+            OSError: If communication fails.
+        """
+        response = self._request(
+            {"type": "get_friends"}, "friends_success",
+        )
+
+        friends = response.get("friends")
+
+        if not isinstance(friends, list):
+            self._close()
+            raise ValueError("Invalid friend list.")
+
+        profiles: list[dict[str, str]] = []
+
+        for friend in friends:
+            if not isinstance(friend, dict):
+                self._close()
+                raise ValueError("Invalid friend profile.")
+
+            profile: dict[str, str] = {}
+
+            for field in (
+                "friendship_id", "user_id",
+                "username", "display_name",
+            ):
+                value = friend.get(field)
+
+                if not isinstance(value, str):
+                    self._close()
+                    raise ValueError("Invalid friend profile.")
+
+                profile[field] = value
+
+            profiles.append(profile)
+
+        return profiles
+
     def logout(self) -> None:
         """End the account session without closing the connection."""
         self._request({"type": "logout"}, "logout_success")

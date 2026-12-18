@@ -29,6 +29,11 @@ STATUS_COLORS = {
     "Offline": "#AAAAAA",
 }
 
+NAME_ROLE = Qt.ItemDataRole.UserRole.value
+USERNAME_ROLE = NAME_ROLE + 1
+USER_ID_ROLE = NAME_ROLE + 2
+FRIENDSHIP_ID_ROLE = NAME_ROLE + 3
+
 
 def create_status_icon(status: str, size: int = 18) -> QIcon:
     """Create a colored icon representing a presence status.
@@ -75,6 +80,8 @@ class BuddyListWindow(QMainWindow):
     def __init__(self) -> None:
         """Initialize the buddy list window."""
         super().__init__()
+
+        self._friends: list[dict[str, str]] | None = None
 
         self.setObjectName("buddyWindow")
         self.setWindowTitle("Port2K Messenger - Preview")
@@ -312,11 +319,40 @@ class BuddyListWindow(QMainWindow):
         item = QTreeWidgetItem(group, [text])
         item.setIcon(0, create_status_icon(status))
         item.setSizeHint(0, QSize(0, 42 if message else 29))
-        item.setData(0, Qt.ItemDataRole.UserRole, name)
+        item.setData(0, NAME_ROLE, name)
         item.setToolTip(0, f"{name} - {status}")
 
         if status == "Offline":
             item.setForeground(0, QColor("#999999"))
+
+    def _add_friend(
+        self, group: QTreeWidgetItem, friend: dict[str, str],
+    ) -> QTreeWidgetItem:
+        """Add an authenticated account's accepted contact.
+
+        Args:
+            group: Parent contact group.
+            friend: Public friend profile returned by the server.
+
+        Returns:
+            Newly created friend item.
+        """
+        name = friend["display_name"]
+        username = friend["username"]
+
+        item = QTreeWidgetItem(group, [f"{name}\n{username}"])
+
+        item.setSizeHint(0, QSize(0, 42))
+        item.setData(0, NAME_ROLE, name)
+        item.setData(0, USERNAME_ROLE, username)
+        item.setData(0, USER_ID_ROLE, friend["user_id"])
+        item.setData(
+            0, FRIENDSHIP_ID_ROLE, friend["friendship_id"],
+        )
+
+        item.setToolTip(0, f"Port2K ID: {username}")
+
+        return item
 
     def _create_banner(self) -> QFrame:
         """Create the bottom Port2K promotional banner.
@@ -370,12 +406,12 @@ class BuddyListWindow(QMainWindow):
         help_menu.addAction("About Port2K", self._show_about)
 
     def _filter_contacts(self, query: str) -> None:
-        """Filter demonstration contacts by display name.
+        """Filter contacts by display name or Port2K username.
 
         Args:
             query: Search text entered by the user.
         """
-        query = query.strip().lower()
+        query = query.strip().casefold()
 
         for index in range(self.contacts.topLevelItemCount()):
             group = self.contacts.topLevelItem(index)
@@ -383,9 +419,15 @@ class BuddyListWindow(QMainWindow):
 
             for child_index in range(group.childCount()):
                 contact = group.child(child_index)
-                name = contact.data(0, Qt.ItemDataRole.UserRole)
 
-                matches = query in str(name).lower()
+                name = str(contact.data(0, NAME_ROLE) or "")
+                username = str(contact.data(0, USERNAME_ROLE) or "")
+
+                matches = (
+                    query in name.casefold()
+                    or query in username.casefold()
+                )
+
                 contact.setHidden(not matches)
                 visible = visible or matches
 
@@ -403,13 +445,13 @@ class BuddyListWindow(QMainWindow):
         self.statusBar().showMessage(f"Preview mode | {status}")
 
     def _open_contact(self, item: QTreeWidgetItem, column: int) -> None:
-        """Handle a double-click on a demonstration contact.
+        """Handle a double-click on a contact.
 
         Args:
             item: Selected tree item.
             column: Clicked tree column.
         """
-        name = item.data(column, Qt.ItemDataRole.UserRole)
+        name = item.data(column, NAME_ROLE)
 
         if not name:
             return
@@ -464,12 +506,8 @@ class BuddyListWindow(QMainWindow):
         self.status_message.clear()
         self.status_message.setEnabled(False)
 
-        self.contacts.clear()
-        self.search.clear()
+        self.clear_friends()
         self.set_request_count(0)
-
-        friends = self._add_group("Friends (0/0)")
-        friends.setExpanded(True)
 
         self.statusBar().showMessage(f"Connected | {user['status']}")
 
@@ -486,9 +524,67 @@ class BuddyListWindow(QMainWindow):
         self.status_message.clear()
         self.status_message.setEnabled(True)
 
+        self._friends = None
         self.contacts.clear()
         self.search.clear()
         self.set_request_count(0)
         self._populate_preview_contacts()
 
         self.statusBar().showMessage("Preview mode | Demo contacts")
+
+    def clear_friends(self) -> None:
+        """Remove cached contacts and reset the contact tree."""
+        self._friends = None
+
+        self.contacts.clear()
+        self.search.clear()
+
+        group = self._add_group("Friends")
+        group.setExpanded(True)
+
+    def set_friends(self, friends: list[dict[str, str]]) -> None:
+        """Display accepted contacts while preserving selection.
+
+        Args:
+            friends: Accepted contact profiles from the server.
+        """
+        if self._friends == friends:
+            return
+
+        current_item = self.contacts.currentItem()
+
+        selected_id = (
+            current_item.data(0, USER_ID_ROLE)
+            if current_item is not None else None
+        )
+
+        previous_group = self.contacts.topLevelItem(0)
+
+        expanded = (
+            previous_group.isExpanded()
+            if previous_group is not None else True
+        )
+
+        scroll_position = self.contacts.verticalScrollBar().value()
+
+        self._friends = [friend.copy() for friend in friends]
+
+        self.contacts.clear()
+
+        group = self._add_group(f"Friends ({len(friends)})")
+        selected_item = None
+
+        for friend in friends:
+            item = self._add_friend(group, friend)
+
+            if friend["user_id"] == selected_id:
+                selected_item = item
+
+        group.setExpanded(expanded)
+
+        self._filter_contacts(self.search.text())
+
+        if selected_item is not None:
+            self.contacts.setCurrentItem(selected_item)
+
+        self.contacts.verticalScrollBar().setValue(scroll_position)

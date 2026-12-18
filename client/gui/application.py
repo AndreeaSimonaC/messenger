@@ -98,6 +98,7 @@ class ApplicationController(QObject):
         self._worker.friend_request_responded.connect(
             self._friend_response_success,
         )
+        self._worker.friends_received.connect(self._update_friends)
 
         self._worker.failed.connect(self._request_failed)
         self._worker.connection_lost.connect(self._connection_lost)
@@ -118,7 +119,9 @@ class ApplicationController(QObject):
         self.friend_requests.reset()
         self.friend_requests.reject()
         self._pending_requests.clear()
+
         self.buddy_list.set_request_count(0)
+        self.buddy_list.clear_friends()
 
         self.login.show()
         self.signup.hide()
@@ -301,6 +304,16 @@ class ApplicationController(QObject):
         self._update_friend_requests(requests)
         self.friend_requests.show_response(accepted)
 
+    @Slot(list)
+    def _update_friends(self, friends: list[dict[str, str]]) -> None:
+        """Update the authenticated account's graphical contact list.
+
+        Args:
+            friends: Accepted contacts returned by the server.
+        """
+        if self._signed_in:
+            self.buddy_list.set_friends(friends)
+
     @Slot()
     def _logout_success(self) -> None:
         """Return to the login window after signing out."""
@@ -350,6 +363,12 @@ class ApplicationController(QObject):
             if self._signed_in:
                 self.friend_requests.show_error(message)
                 self.friend_requests_requested.emit()
+
+        elif operation == "friends":
+            if self._signed_in:
+                self.buddy_list.statusBar().showMessage(
+                    f"Unable to refresh contacts: {message}", 5000,
+                )
 
     @Slot()
     def shutdown(self) -> None:

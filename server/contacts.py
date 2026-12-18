@@ -158,3 +158,24 @@ class ContactService:
 
         if not updated:
             raise ContactError("Pending friend request not found.")
+
+    def get_friends(self, user_id: str) -> list[dict[str, str]]:
+        """Retrieve accepted contacts for an authenticated account.
+
+        Args:
+            user_id: Permanent identifier of the current account.
+
+        Returns:
+            List of public profiles for accepted contacts.
+        """
+        friends = self._database.get_friends(user_id)
+
+        return [
+            {
+                "friendship_id": friend["friendship_id"],
+                "user_id": friend["user_id"],
+                "username": friend["username"],
+                "display_name": friend["display_name"],
+            }
+            for friend in friends
+        ]

@@ -18,6 +18,7 @@ class NetworkWorker(QObject):
         add_contact_succeeded: Notify the GUI of a sent request.
         friend_requests_received: Emit incoming friendship requests.
         friend_request_responded: Emit the processed ID and decision.
+        friends_received: Emit the list of accepted contacts.
         failed: Emit the failed operation and its error message.
         connection_lost: Notify the GUI of a lost connection.
     """
@@ -29,6 +30,7 @@ class NetworkWorker(QObject):
     add_contact_succeeded = Signal()
     friend_requests_received = Signal(list)
     friend_request_responded = Signal(str, bool)
+    friends_received = Signal(list)
     failed = Signal(str, str)
     connection_lost = Signal()
 
@@ -65,6 +67,7 @@ class NetworkWorker(QObject):
         self._heartbeat.start()
         self.login_succeeded.emit(user)
         self.refresh_friend_requests()
+        self.refresh_friends()
 
     @Slot(dict)
     def signup(self, account: dict[str, str]) -> None:
@@ -164,6 +167,26 @@ class NetworkWorker(QObject):
         self.friend_request_responded.emit(friendship_id, accepted)
         self.refresh_friend_requests()
 
+        if accepted:
+            self.refresh_friends()
+
+    @Slot()
+    def refresh_friends(self) -> None:
+        """Retrieve accepted contacts for the current account."""
+        if self._client.user is None:
+            return
+
+        try:
+            friends = self._client.get_friends()
+        except RequestError as error:
+            self.failed.emit("friends", str(error))
+            return
+        except (OSError, ValueError):
+            self._handle_connection_loss()
+            return
+
+        self.friends_received.emit(friends)
+
     def _handle_connection_loss(self) -> None:
         """Stop the heartbeat and report a lost connection."""
         self._heartbeat.stop()
@@ -176,6 +199,7 @@ class NetworkWorker(QObject):
         try:
             if self._client.ping():
                 self.refresh_friend_requests()
+                self.refresh_friends()
                 return
         except (OSError, ValueError):
             pass

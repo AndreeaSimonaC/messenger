@@ -196,6 +196,14 @@ def _process_contact_request(
 
         return {"type": "respond_friend_request_success"}
 
+    if message_type == "get_friends":
+        friends = contacts.get_friends(user_id)
+
+        return {
+            "type": "friends_success",
+            "friends": friends,
+        }
+
     raise ContactError("Unsupported contact request.")
 
 
@@ -260,6 +268,7 @@ def handle_client(connection: socket.socket, address: tuple[str, int],
                             "search_user", "add_contact",
                             "get_friend_requests",
                             "respond_friend_request",
+                            "get_friends",
                         ):
                             response = _process_contact_request(
                                 message, contacts, session,
