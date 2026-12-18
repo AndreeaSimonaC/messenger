@@ -5,6 +5,7 @@ import sys
 from PySide6.QtCore import QObject, QThread, Signal, Slot
 from PySide6.QtWidgets import QApplication, QMessageBox
 
+from client.gui.add_contact_window import AddContactWindow
 from client.gui.buddy_list import BuddyListWindow
 from client.gui.login_window import LoginWindow
 from client.gui.network_worker import NetworkWorker
@@ -18,6 +19,8 @@ class ApplicationController(QObject):
     login_requested = Signal(str, str, bool)
     signup_requested = Signal(dict)
     logout_requested = Signal()
+    search_user_requested = Signal(str)
+    add_contact_requested = Signal(str)
 
     def __init__(self) -> None:
         """Initialize application windows and connect signals."""
@@ -26,6 +29,7 @@ class ApplicationController(QObject):
         self.login = LoginWindow()
         self.signup = SignupWindow()
         self.buddy_list = BuddyListWindow()
+        self.add_contact = AddContactWindow(self.buddy_list)
 
         self._signed_in = False
 
@@ -37,6 +41,16 @@ class ApplicationController(QObject):
         self.signup.signup_requested.connect(self.handle_signup)
 
         self.buddy_list.logout_requested.connect(self.handle_logout)
+        self.buddy_list.add_contact_requested.connect(
+            self.show_add_contact,
+        )
+
+        self.add_contact.search_requested.connect(
+            self.search_user_requested.emit,
+        )
+        self.add_contact.add_requested.connect(
+            self.add_contact_requested.emit,
+        )
 
         self._thread = QThread(self)
         self._worker = NetworkWorker()
@@ -46,9 +60,16 @@ class ApplicationController(QObject):
         self.signup_requested.connect(self._worker.signup)
         self.logout_requested.connect(self._worker.logout)
 
+        self.search_user_requested.connect(self._worker.search_user)
+        self.add_contact_requested.connect(self._worker.add_contact)
+
         self._worker.login_succeeded.connect(self._login_success)
         self._worker.signup_succeeded.connect(self._signup_success)
         self._worker.logout_succeeded.connect(self._logout_success)
+        self._worker.search_succeeded.connect(self._search_success)
+        self._worker.add_contact_succeeded.connect(
+            self._add_contact_success,
+        )
         self._worker.failed.connect(self._request_failed)
         self._worker.connection_lost.connect(self._connection_lost)
 
@@ -61,6 +82,9 @@ class ApplicationController(QObject):
         """Display the login window and hide the other windows."""
         self.login.clear_password()
         self.signup.clear_form()
+
+        self.add_contact.reset()
+        self.add_contact.reject()
 
         self.login.show()
         self.signup.hide()
@@ -88,6 +112,22 @@ class ApplicationController(QObject):
         """Display the unauthenticated buddy list preview."""
         self.buddy_list.show_preview()
         self.show_buddy_list()
+
+    @Slot()
+    def show_add_contact(self) -> None:
+        """Display contact discovery for an authenticated account."""
+        if not self._signed_in:
+            QMessageBox.information(
+                self.buddy_list, "Add a Contact",
+                "Sign in to find and add your friends.",
+            )
+            return
+
+        if self.add_contact.isVisible():
+            return
+
+        self.add_contact.reset()
+        self.add_contact.open()
 
     def handle_login(self, username: str, password: str,
                      invisible: bool) -> None:
@@ -155,6 +195,22 @@ class ApplicationController(QObject):
             "You can now sign in.",
         )
 
+    @Slot(dict)
+    def _search_success(self, user: dict[str, str]) -> None:
+        """Display the contact returned by the server.
+
+        Args:
+            user: Public user profile and friendship status.
+        """
+        if self._signed_in:
+            self.add_contact.show_result(user)
+
+    @Slot()
+    def _add_contact_success(self) -> None:
+        """Confirm that the friendship request was sent."""
+        if self._signed_in:
+            self.add_contact.show_request_sent()
+
     @Slot()
     def _logout_success(self) -> None:
         """Return to the login window after signing out."""
@@ -191,6 +247,10 @@ class ApplicationController(QObject):
         elif operation == "signup":
             self.signup.set_busy(False)
             self.signup.feedback.setText(message)
+
+        elif operation in ("search_user", "add_contact"):
+            if self._signed_in:
+                self.add_contact.show_error(message)
 
     @Slot()
     def shutdown(self) -> None:

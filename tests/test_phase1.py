@@ -10,6 +10,7 @@ from tempfile import TemporaryDirectory
 from client.network import MessengerClient, RequestError
 from server.auth import AuthService
 from server.client_registry import ClientRegistry
+from server.contacts import ContactService
 from server.database import Database
 from server.generate_tls import generate_certificate
 from server.login_limiter import LoginLimiter
@@ -66,7 +67,9 @@ class PhaseOneTests(unittest.TestCase):
             path = Path(directory)
             generate_certificate(path)
 
-            auth = AuthService(Database(path / "test.db"))
+            database = Database(path / "test.db")
+            auth = AuthService(database)
+            contacts = ContactService(database)
 
             tls_context = create_server_context(
                 path / "server.crt", path / "server.key",
@@ -94,6 +97,7 @@ class PhaseOneTests(unittest.TestCase):
                             args=(
                                 connection, address, registry,
                                 auth, tls_context, sessions, limiter,
+                                contacts,
                             ),
                             daemon=True,
                         )
@@ -113,8 +117,23 @@ class PhaseOneTests(unittest.TestCase):
                         "andreea@example.com", password,
                     )
 
+                    friend_id = clients[1].signup(
+                        "alex2000", "Alex",
+                        "alex@example.com", password,
+                    )
+
                     with self.assertRaises(RequestError):
                         clients[0].login("andreea", "wrong_password")
+
+                    with self.assertRaisesRegex(
+                        RequestError, "Not signed in",
+                    ):
+                        clients[0].search_user("alex2000")
+
+                    with self.assertRaisesRegex(
+                        RequestError, "Not signed in",
+                    ):
+                        clients[0].add_contact(friend_id)
 
                     user = clients[0].login("andreea", password)
 
@@ -122,6 +141,26 @@ class PhaseOneTests(unittest.TestCase):
                     self.assertEqual(user["status"], "Available")
                     self.assertNotIn("password_hash", user)
                     self.assertEqual(sessions.count(), 1)
+
+                    contact = clients[0].search_user("ALEX2000")
+
+                    self.assertEqual(contact["user_id"], friend_id)
+                    self.assertEqual(contact["relationship"], "none")
+
+                    friendship_id = clients[0].add_contact(friend_id)
+
+                    friendship = database.get_friendship(friendship_id)
+
+                    self.assertIsNotNone(friendship)
+                    self.assertEqual(friendship["status"], "pending")
+
+                    contact = clients[0].search_user("alex2000")
+                    self.assertEqual(contact["relationship"], "pending")
+
+                    with self.assertRaises(RequestError):
+                        clients[0].add_contact(friend_id)
+
+                    self.assertTrue(clients[0].ping())
 
                     with self.assertRaises(RequestError):
                         clients[1].login("andreea", password)
@@ -181,7 +220,9 @@ class PhaseOneTests(unittest.TestCase):
             path = Path(directory)
             generate_certificate(path)
 
-            auth = AuthService(Database(path / "test.db"))
+            database = Database(path / "test.db")
+            auth = AuthService(database)
+            contacts = ContactService(database)
 
             server_context = create_server_context(
                 path / "server.crt", path / "server.key",
@@ -199,6 +240,7 @@ class PhaseOneTests(unittest.TestCase):
                     args=(
                         a, ("127.0.0.1", 0), registry,
                         auth, server_context, sessions, limiter,
+                        contacts,
                     ),
                     kwargs={"idle_timeout": 0.5},
                     daemon=True,

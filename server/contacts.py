@@ -1,0 +1,113 @@
+"""Manage user discovery and friendship requests."""
+
+import re
+import sqlite3
+
+from server.database import Database
+
+
+class ContactError(ValueError):
+    """Represent an invalid contact operation."""
+
+
+class ContactService:
+    """Manage contact operations using persistent account storage."""
+
+    def __init__(self, database: Database) -> None:
+        """Initialize the contact service.
+
+        Args:
+            database: Shared account and friendship database.
+        """
+        self._database = database
+
+    def search_user(
+        self, user_id: str, username: str,
+    ) -> dict[str, str]:
+        """Find a user and determine the existing relationship.
+
+        Args:
+            user_id: Authenticated account identifier.
+            username: Port2K username to search for.
+
+        Returns:
+            Public user profile and friendship status.
+
+        Raises:
+            ContactError: If the contact cannot be selected.
+        """
+        username = username.strip()
+
+        if not re.fullmatch(r"[a-zA-Z0-9_]{3,32}", username):
+            raise ContactError("Enter a valid Port2K ID.")
+
+        user = self._database.get_user_by_username(username)
+
+        if user is None:
+            raise ContactError("Port2K ID not found.")
+
+        if user["user_id"] == user_id:
+            raise ContactError("You cannot add yourself.")
+
+        friendship = self._database.get_friendship_between(
+            user_id, user["user_id"],
+        )
+
+        relationship = (
+            friendship["status"] if friendship is not None else "none"
+        )
+
+        return {
+            "user_id": user["user_id"],
+            "username": user["username"],
+            "display_name": user["display_name"],
+            "relationship": relationship,
+        }
+
+    def send_friend_request(
+        self, sender_id: str, receiver_id: str,
+    ) -> str:
+        """Create a friendship request between two accounts.
+
+        Args:
+            sender_id: Authenticated sender account identifier.
+            receiver_id: Requested contact account identifier.
+
+        Returns:
+            Identifier assigned to the friendship request.
+
+        Raises:
+            ContactError: If the request is invalid or duplicated.
+            sqlite3.IntegrityError: If another constraint fails.
+        """
+        if sender_id == receiver_id:
+            raise ContactError("You cannot add yourself.")
+
+        if len(receiver_id) != 36:
+            raise ContactError("Invalid contact identifier.")
+
+        if self._database.get_user_by_id(receiver_id) is None:
+            raise ContactError("Contact not found.")
+
+        friendship = self._database.get_friendship_between(
+            sender_id, receiver_id,
+        )
+
+        if friendship is not None:
+            raise ContactError("A friendship relationship already exists.")
+
+        try:
+            return self._database.create_friend_request(
+                sender_id, receiver_id,
+            )
+        except sqlite3.IntegrityError as error:
+            friendship = self._database.get_friendship_between(
+                sender_id, receiver_id,
+            )
+
+            if friendship is not None:
+                raise ContactError(
+                    "A friendship relationship already exists."
+                ) from error
+
+            raise

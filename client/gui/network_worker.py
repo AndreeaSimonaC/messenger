@@ -14,6 +14,8 @@ class NetworkWorker(QObject):
         login_succeeded: Emit the authenticated user profile.
         signup_succeeded: Emit the newly registered username.
         logout_succeeded: Notify the GUI that the session ended.
+        search_succeeded: Emit the discovered contact profile.
+        add_contact_succeeded: Notify the GUI of a sent request.
         failed: Emit the failed operation and its error message.
         connection_lost: Notify the GUI of a lost connection.
     """
@@ -21,6 +23,8 @@ class NetworkWorker(QObject):
     login_succeeded = Signal(dict)
     signup_succeeded = Signal(str)
     logout_succeeded = Signal()
+    search_succeeded = Signal(dict)
+    add_contact_succeeded = Signal()
     failed = Signal(str, str)
     connection_lost = Signal()
 
@@ -78,6 +82,48 @@ class NetworkWorker(QObject):
 
         self.signup_succeeded.emit(account["username"])
 
+    @Slot(str)
+    def search_user(self, username: str) -> None:
+        """Search for a user through the authenticated connection.
+
+        Args:
+            username: Port2K username to search for.
+        """
+        try:
+            user = self._client.search_user(username)
+        except RequestError as error:
+            self.failed.emit("search_user", str(error))
+            return
+        except (OSError, ValueError):
+            self._handle_connection_loss()
+            return
+
+        self.search_succeeded.emit(user)
+
+    @Slot(str)
+    def add_contact(self, receiver_id: str) -> None:
+        """Send a friendship request through the server.
+
+        Args:
+            receiver_id: Permanent identifier of the contact.
+        """
+        try:
+            self._client.add_contact(receiver_id)
+        except RequestError as error:
+            self.failed.emit("add_contact", str(error))
+            return
+        except (OSError, ValueError):
+            self._handle_connection_loss()
+            return
+
+        self.add_contact_succeeded.emit()
+
+    def _handle_connection_loss(self) -> None:
+        """Stop the heartbeat and report a lost connection."""
+        self._heartbeat.stop()
+        self._client.disconnect()
+        self.connection_lost.emit()
+
     @Slot()
     def _check_connection(self) -> None:
         """Check server responsiveness and report connection loss."""
@@ -87,9 +133,7 @@ class NetworkWorker(QObject):
         except (OSError, ValueError):
             pass
 
-        self._heartbeat.stop()
-        self._client.disconnect()
-        self.connection_lost.emit()
+        self._handle_connection_loss()
 
     @Slot()
     def logout(self) -> None:

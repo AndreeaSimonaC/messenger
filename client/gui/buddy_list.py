@@ -53,8 +53,8 @@ def create_status_icon(status: str, size: int = 18) -> QIcon:
     painter.setPen(Qt.PenStyle.NoPen)
     painter.setBrush(QColor(255, 255, 255, 130))
     painter.drawEllipse(4, 3, size // 3, size // 4)
-
     painter.end()
+
     return QIcon(pixmap)
 
 
@@ -63,17 +63,21 @@ class BuddyListWindow(QMainWindow):
 
     Signals:
         logout_requested: Request a return to the sign-in window.
+        add_contact_requested: Request the contact discovery dialog.
     """
 
     logout_requested = Signal()
+    add_contact_requested = Signal()
 
     def __init__(self) -> None:
         """Initialize the buddy list window."""
         super().__init__()
+
         self.setObjectName("buddyWindow")
         self.setWindowTitle("Port2K Messenger - Preview")
         self.setMinimumSize(320, 600)
         self.resize(350, 720)
+
         self._build_ui()
 
     def _build_ui(self) -> None:
@@ -87,9 +91,11 @@ class BuddyListWindow(QMainWindow):
 
         header = QFrame()
         header.setObjectName("buddyHeader")
+
         header_layout = QVBoxLayout(header)
         header_layout.setContentsMargins(10, 10, 10, 8)
         header_layout.setSpacing(8)
+
         header_layout.addWidget(self._create_profile())
         header_layout.addWidget(self._create_toolbar())
 
@@ -114,6 +120,7 @@ class BuddyListWindow(QMainWindow):
 
         self.setCentralWidget(central)
         self._create_menu()
+
         self.statusBar().showMessage("Preview mode | Demo contacts")
 
     def _create_profile(self) -> QWidget:
@@ -171,6 +178,7 @@ class BuddyListWindow(QMainWindow):
         profile.addWidget(self.status_message)
 
         layout.addLayout(profile, 1)
+
         return panel
 
     def _create_toolbar(self) -> QWidget:
@@ -203,8 +211,14 @@ class BuddyListWindow(QMainWindow):
             button.setToolButtonStyle(
                 Qt.ToolButtonStyle.ToolButtonTextUnderIcon
             )
-            button.setToolTip(f"{name} - coming soon")
-            button.clicked.connect(self._show_feature_notice)
+
+            if name == "Add":
+                button.setToolTip("Add a Contact")
+                button.clicked.connect(self.add_contact_requested.emit)
+            else:
+                button.setToolTip(f"{name} - coming soon")
+                button.clicked.connect(self._show_feature_notice)
+
             layout.addWidget(button, 1)
 
         return toolbar
@@ -223,6 +237,7 @@ class BuddyListWindow(QMainWindow):
         self.contacts.setAnimated(True)
 
         self._populate_preview_contacts()
+
         self.contacts.itemDoubleClicked.connect(self._open_contact)
 
         return self.contacts
@@ -238,8 +253,10 @@ class BuddyListWindow(QMainWindow):
         self._add_contact(friends, "Charlie", "Busy", "Studying...")
         self._add_contact(friends, "Delta", "Offline")
         self._add_contact(friends, "Echo", "Offline")
+
         self._add_contact(family, "Foxtrot", "Away", "Be right back")
         self._add_contact(family, "Golf", "Offline")
+
         self._add_contact(others, "Hotel", "Offline")
 
         friends.setExpanded(True)
@@ -279,8 +296,8 @@ class BuddyListWindow(QMainWindow):
             message: Optional personal status message.
         """
         text = f"{name}\n{message}" if message else name
-        item = QTreeWidgetItem(group, [text])
 
+        item = QTreeWidgetItem(group, [text])
         item.setIcon(0, create_status_icon(status))
         item.setSizeHint(0, QSize(0, 42 if message else 29))
         item.setData(0, Qt.ItemDataRole.UserRole, name)
@@ -301,6 +318,7 @@ class BuddyListWindow(QMainWindow):
         layout = QVBoxLayout(banner)
         layout.setContentsMargins(8, 8, 8, 8)
         layout.setSpacing(3)
+
         layout.addWidget(create_logo(170, 45))
 
         slogan = QLabel("Good times never go offline.")
@@ -308,6 +326,7 @@ class BuddyListWindow(QMainWindow):
         slogan.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
         layout.addWidget(slogan)
+
         return banner
 
     def _create_menu(self) -> None:
@@ -318,7 +337,9 @@ class BuddyListWindow(QMainWindow):
         messenger.addAction("Exit", self.close)
 
         contacts = self.menuBar().addMenu("Contacts")
-        contacts.addAction("Add a Contact", self._show_feature_notice)
+        contacts.addAction(
+            "Add a Contact", self.add_contact_requested.emit,
+        )
         contacts.addAction("Friend Requests", self._show_feature_notice)
         contacts.addSeparator()
         contacts.addAction("Expand All", self.contacts.expandAll)
@@ -347,6 +368,7 @@ class BuddyListWindow(QMainWindow):
             for child_index in range(group.childCount()):
                 contact = group.child(child_index)
                 name = contact.data(0, Qt.ItemDataRole.UserRole)
+
                 matches = query in str(name).lower()
                 contact.setHidden(not matches)
                 visible = visible or matches
@@ -404,9 +426,9 @@ class BuddyListWindow(QMainWindow):
             user: Profile received from the Port2K server.
         """
         self.setWindowTitle("Port2K Messenger")
-
         self.display_name.setText(user["display_name"])
         self.display_name.setToolTip(user["username"])
+
         self.status.setCurrentText(user["status"])
         self.status.setEnabled(False)
 
@@ -427,6 +449,7 @@ class BuddyListWindow(QMainWindow):
 
         self.display_name.setText("Guest")
         self.display_name.setToolTip("")
+
         self.status.setCurrentText("Offline")
         self.status.setEnabled(True)
 

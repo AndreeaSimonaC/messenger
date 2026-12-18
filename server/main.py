@@ -11,6 +11,7 @@ from argon2.exceptions import HashingError
 
 from server.auth import AuthenticationError, AuthService
 from server.client_registry import ClientRegistry
+from server.contacts import ContactError, ContactService
 from server.database import Database
 from server.login_limiter import LoginLimiter
 from server.session_registry import SessionRegistry
@@ -131,10 +132,56 @@ def _process_auth_request(
     raise AuthenticationError("Unsupported request.")
 
 
+def _process_contact_request(
+    message: dict[str, object],
+    contacts: ContactService,
+    session: dict[str, str],
+) -> dict[str, object]:
+    """Process authenticated contact operations.
+
+    Args:
+        message: Received client request.
+        contacts: Shared contact management service.
+        session: Current authenticated user data.
+
+    Returns:
+        Server response.
+
+    Raises:
+        AuthenticationError: If the client is not signed in.
+        ContactError: If the contact operation is rejected.
+    """
+    if not session:
+        raise AuthenticationError("Not signed in.")
+
+    user_id = session["user_id"]
+    message_type = message.get("type")
+
+    if message_type == "search_user":
+        user = contacts.search_user(
+            user_id, _read_text(message, "username"),
+        )
+
+        return {"type": "search_user_success", "user": user}
+
+    if message_type == "add_contact":
+        friendship_id = contacts.send_friend_request(
+            user_id, _read_text(message, "receiver_id"),
+        )
+
+        return {
+            "type": "add_contact_success",
+            "friendship_id": friendship_id,
+        }
+
+    raise ContactError("Unsupported contact request.")
+
+
 def handle_client(connection: socket.socket, address: tuple[str, int],
                   registry: ClientRegistry, auth: AuthService,
                   tls_context: ssl.SSLContext,
                   sessions: SessionRegistry, limiter: LoginLimiter,
+                  contacts: ContactService,
                   idle_timeout: float = IDLE_TIMEOUT) -> None:
     """Manage a secure client connection and process requests.
 
@@ -149,6 +196,7 @@ def handle_client(connection: socket.socket, address: tuple[str, int],
         tls_context: Server-side TLS context.
         sessions: Shared registry of authenticated accounts.
         limiter: Shared authentication attempt limiter.
+        contacts: Shared contact management service.
         idle_timeout: Maximum inactivity during socket operations.
     """
     try:
@@ -186,17 +234,22 @@ def handle_client(connection: socket.socket, address: tuple[str, int],
                     send_message(connection, {"type": "pong"})
                 else:
                     try:
-                        response = _process_auth_request(
-                            message, auth, session, sessions,
-                            client_id, limiter,
-                        )
-                    except AuthenticationError as error:
+                        if message_type in ("search_user", "add_contact"):
+                            response = _process_contact_request(
+                                message, contacts, session,
+                            )
+                        else:
+                            response = _process_auth_request(
+                                message, auth, session, sessions,
+                                client_id, limiter,
+                            )
+                    except (AuthenticationError, ContactError) as error:
                         response = {
                             "type": "error",
                             "message": str(error),
                         }
                     except (sqlite3.Error, HashingError):
-                        LOGGER.error("Account operation failed.")
+                        LOGGER.error("Database operation failed.")
                         response = {
                             "type": "error",
                             "message": "Internal server error.",
@@ -235,7 +288,9 @@ def run_server(host: str = HOST, port: int = PORT) -> None:
     registry = ClientRegistry()
     sessions = SessionRegistry()
     limiter = LoginLimiter()
-    auth = AuthService(Database())
+    database = Database()
+    auth = AuthService(database)
+    contacts = ContactService(database)
     tls_context = create_server_context()
     workers: list[threading.Thread] = []
 
@@ -254,7 +309,7 @@ def run_server(host: str = HOST, port: int = PORT) -> None:
                     target=handle_client,
                     args=(
                         connection, address, registry,
-                        auth, tls_context, sessions, limiter,
+                        auth, tls_context, sessions, limiter, contacts,
                     ),
                     daemon=True,
                 )

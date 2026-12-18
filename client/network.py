@@ -198,6 +198,79 @@ class MessengerClient:
         self.user = profile
         return profile.copy()
 
+    def search_user(self, username: str) -> dict[str, str]:
+        """Search for a user using a Port2K username.
+
+        Args:
+            username: Port2K username to search for.
+
+        Returns:
+            Public user profile and friendship status.
+
+        Raises:
+            RequestError: If the search is rejected.
+            ValueError: If the returned profile is invalid.
+            OSError: If communication fails.
+        """
+        response = self._request({
+            "type": "search_user",
+            "username": username,
+        }, "search_user_success")
+
+        user = response.get("user")
+
+        if not isinstance(user, dict):
+            self._close()
+            raise ValueError("Invalid contact profile.")
+
+        profile: dict[str, str] = {}
+
+        for field in (
+            "user_id", "username", "display_name", "relationship",
+        ):
+            value = user.get(field)
+
+            if not isinstance(value, str):
+                self._close()
+                raise ValueError("Invalid contact profile.")
+
+            profile[field] = value
+
+        if profile["relationship"] not in (
+            "none", "pending", "accepted", "declined",
+        ):
+            self._close()
+            raise ValueError("Invalid friendship status.")
+
+        return profile
+
+    def add_contact(self, receiver_id: str) -> str:
+        """Send a friendship request to another user.
+
+        Args:
+            receiver_id: Permanent identifier of the contact.
+
+        Returns:
+            Identifier of the created friendship request.
+
+        Raises:
+            RequestError: If the request is rejected.
+            ValueError: If the returned identifier is invalid.
+            OSError: If communication fails.
+        """
+        response = self._request({
+            "type": "add_contact",
+            "receiver_id": receiver_id,
+        }, "add_contact_success")
+
+        friendship_id = response.get("friendship_id")
+
+        if not isinstance(friendship_id, str):
+            self._close()
+            raise ValueError("Invalid friendship identifier.")
+
+        return friendship_id
+
     def logout(self) -> None:
         """End the account session without closing the connection."""
         self._request({"type": "logout"}, "logout_success")
