@@ -111,3 +111,50 @@ class ContactService:
                 ) from error
 
             raise
+
+    def get_pending_requests(
+        self, user_id: str,
+    ) -> list[dict[str, str]]:
+        """Retrieve incoming friendship requests for an account.
+
+        Args:
+            user_id: Authenticated recipient account identifier.
+
+        Returns:
+            List of pending requests and public sender profiles.
+        """
+        requests = self._database.get_pending_requests(user_id)
+
+        return [
+            {
+                "friendship_id": request["friendship_id"],
+                "sender_id": request["sender_id"],
+                "username": request["username"],
+                "display_name": request["display_name"],
+                "created_at": request["created_at"],
+            }
+            for request in requests
+        ]
+
+    def respond_to_request(
+        self, user_id: str, friendship_id: str, accepted: bool,
+    ) -> None:
+        """Accept or decline an incoming friendship request.
+
+        Args:
+            user_id: Authenticated recipient account identifier.
+            friendship_id: Identifier of the pending request.
+            accepted: True to accept or False to decline.
+
+        Raises:
+            ContactError: If the request cannot be modified.
+        """
+        if len(friendship_id) != 36:
+            raise ContactError("Invalid friendship identifier.")
+
+        updated = self._database.respond_to_friend_request(
+            friendship_id, user_id, accepted,
+        )
+
+        if not updated:
+            raise ContactError("Pending friend request not found.")

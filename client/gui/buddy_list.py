@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QMainWindow,
     QMessageBox,
+    QPushButton,
     QStyle,
     QToolButton,
     QTreeWidget,
@@ -64,10 +65,12 @@ class BuddyListWindow(QMainWindow):
     Signals:
         logout_requested: Request a return to the sign-in window.
         add_contact_requested: Request the contact discovery dialog.
+        friend_requests_requested: Request the friendship dialog.
     """
 
     logout_requested = Signal()
     add_contact_requested = Signal()
+    friend_requests_requested = Signal()
 
     def __init__(self) -> None:
         """Initialize the buddy list window."""
@@ -113,6 +116,15 @@ class BuddyListWindow(QMainWindow):
         self.search.textChanged.connect(self._filter_contacts)
 
         content_layout.addWidget(self.search)
+
+        self.requests_button = QPushButton("Friend Requests")
+        self.requests_button.setObjectName("primaryButton")
+        self.requests_button.clicked.connect(
+            self.friend_requests_requested.emit,
+        )
+        self.requests_button.hide()
+
+        content_layout.addWidget(self.requests_button)
         content_layout.addWidget(self._create_contacts(), 1)
         content_layout.addWidget(self._create_banner())
 
@@ -340,7 +352,11 @@ class BuddyListWindow(QMainWindow):
         contacts.addAction(
             "Add a Contact", self.add_contact_requested.emit,
         )
-        contacts.addAction("Friend Requests", self._show_feature_notice)
+
+        self.requests_action = contacts.addAction(
+            "Friend Requests", self.friend_requests_requested.emit,
+        )
+
         contacts.addSeparator()
         contacts.addAction("Expand All", self.contacts.expandAll)
         contacts.addAction("Collapse All", self.contacts.collapseAll)
@@ -419,6 +435,19 @@ class BuddyListWindow(QMainWindow):
             "The internet grew up. We didn't have to.",
         )
 
+    def set_request_count(self, count: int) -> None:
+        """Update the incoming friendship request notification.
+
+        Args:
+            count: Number of pending incoming requests.
+        """
+        text = f"Friend Requests ({count})" if count else "Friend Requests"
+
+        self.requests_button.setText(text)
+        self.requests_button.setVisible(count > 0)
+
+        self.requests_action.setText(text)
+
     def set_profile(self, user: dict[str, str]) -> None:
         """Display the authenticated user's profile.
 
@@ -437,6 +466,7 @@ class BuddyListWindow(QMainWindow):
 
         self.contacts.clear()
         self.search.clear()
+        self.set_request_count(0)
 
         friends = self._add_group("Friends (0/0)")
         friends.setExpanded(True)
@@ -458,6 +488,7 @@ class BuddyListWindow(QMainWindow):
 
         self.contacts.clear()
         self.search.clear()
+        self.set_request_count(0)
         self._populate_preview_contacts()
 
         self.statusBar().showMessage("Preview mode | Demo contacts")

@@ -16,6 +16,8 @@ class NetworkWorker(QObject):
         logout_succeeded: Notify the GUI that the session ended.
         search_succeeded: Emit the discovered contact profile.
         add_contact_succeeded: Notify the GUI of a sent request.
+        friend_requests_received: Emit incoming friendship requests.
+        friend_request_responded: Emit the processed ID and decision.
         failed: Emit the failed operation and its error message.
         connection_lost: Notify the GUI of a lost connection.
     """
@@ -25,6 +27,8 @@ class NetworkWorker(QObject):
     logout_succeeded = Signal()
     search_succeeded = Signal(dict)
     add_contact_succeeded = Signal()
+    friend_requests_received = Signal(list)
+    friend_request_responded = Signal(str, bool)
     failed = Signal(str, str)
     connection_lost = Signal()
 
@@ -60,6 +64,7 @@ class NetworkWorker(QObject):
 
         self._heartbeat.start()
         self.login_succeeded.emit(user)
+        self.refresh_friend_requests()
 
     @Slot(dict)
     def signup(self, account: dict[str, str]) -> None:
@@ -118,6 +123,47 @@ class NetworkWorker(QObject):
 
         self.add_contact_succeeded.emit()
 
+    @Slot()
+    def refresh_friend_requests(self) -> None:
+        """Retrieve incoming requests for the current account."""
+        if self._client.user is None:
+            return
+
+        try:
+            requests = self._client.get_friend_requests()
+        except RequestError as error:
+            self.failed.emit("friend_requests", str(error))
+            return
+        except (OSError, ValueError):
+            self._handle_connection_loss()
+            return
+
+        self.friend_requests_received.emit(requests)
+
+    @Slot(str, bool)
+    def respond_friend_request(
+        self, friendship_id: str, accepted: bool,
+    ) -> None:
+        """Accept or decline an incoming friendship request.
+
+        Args:
+            friendship_id: Identifier of the pending request.
+            accepted: True to accept or False to decline.
+        """
+        try:
+            self._client.respond_friend_request(
+                friendship_id, accepted,
+            )
+        except RequestError as error:
+            self.failed.emit("respond_friend_request", str(error))
+            return
+        except (OSError, ValueError):
+            self._handle_connection_loss()
+            return
+
+        self.friend_request_responded.emit(friendship_id, accepted)
+        self.refresh_friend_requests()
+
     def _handle_connection_loss(self) -> None:
         """Stop the heartbeat and report a lost connection."""
         self._heartbeat.stop()
@@ -126,9 +172,10 @@ class NetworkWorker(QObject):
 
     @Slot()
     def _check_connection(self) -> None:
-        """Check server responsiveness and report connection loss."""
+        """Check server responsiveness and refresh contact data."""
         try:
             if self._client.ping():
+                self.refresh_friend_requests()
                 return
         except (OSError, ValueError):
             pass

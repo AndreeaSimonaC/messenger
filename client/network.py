@@ -271,6 +271,73 @@ class MessengerClient:
 
         return friendship_id
 
+    def get_friend_requests(self) -> list[dict[str, str]]:
+        """Retrieve incoming friendship requests from the server.
+
+        Returns:
+            List of validated pending friendship requests.
+
+        Raises:
+            RequestError: If the operation is rejected.
+            ValueError: If the returned requests are invalid.
+            OSError: If communication fails.
+        """
+        response = self._request(
+            {"type": "get_friend_requests"},
+            "friend_requests_success",
+        )
+
+        requests = response.get("requests")
+
+        if not isinstance(requests, list):
+            self._close()
+            raise ValueError("Invalid friendship requests.")
+
+        profiles: list[dict[str, str]] = []
+
+        for request in requests:
+            if not isinstance(request, dict):
+                self._close()
+                raise ValueError("Invalid friendship request.")
+
+            profile: dict[str, str] = {}
+
+            for field in (
+                "friendship_id", "sender_id", "username",
+                "display_name", "created_at",
+            ):
+                value = request.get(field)
+
+                if not isinstance(value, str):
+                    self._close()
+                    raise ValueError("Invalid friendship request.")
+
+                profile[field] = value
+
+            profiles.append(profile)
+
+        return profiles
+
+    def respond_friend_request(
+        self, friendship_id: str, accepted: bool,
+    ) -> None:
+        """Accept or decline an incoming friendship request.
+
+        Args:
+            friendship_id: Identifier of the pending request.
+            accepted: True to accept or False to decline.
+
+        Raises:
+            RequestError: If the response is rejected.
+            ValueError: If the server response is invalid.
+            OSError: If communication fails.
+        """
+        self._request({
+            "type": "respond_friend_request",
+            "friendship_id": friendship_id,
+            "accepted": accepted,
+        }, "respond_friend_request_success")
+
     def logout(self) -> None:
         """End the account session without closing the connection."""
         self._request({"type": "logout"}, "logout_success")

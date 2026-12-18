@@ -174,6 +174,28 @@ def _process_contact_request(
             "friendship_id": friendship_id,
         }
 
+    if message_type == "get_friend_requests":
+        requests = contacts.get_pending_requests(user_id)
+
+        return {
+            "type": "friend_requests_success",
+            "requests": requests,
+        }
+
+    if message_type == "respond_friend_request":
+        accepted = message.get("accepted")
+
+        if not isinstance(accepted, bool):
+            raise ContactError("Invalid friendship response.")
+
+        contacts.respond_to_request(
+            user_id,
+            _read_text(message, "friendship_id"),
+            accepted,
+        )
+
+        return {"type": "respond_friend_request_success"}
+
     raise ContactError("Unsupported contact request.")
 
 
@@ -234,7 +256,11 @@ def handle_client(connection: socket.socket, address: tuple[str, int],
                     send_message(connection, {"type": "pong"})
                 else:
                     try:
-                        if message_type in ("search_user", "add_contact"):
+                        if message_type in (
+                            "search_user", "add_contact",
+                            "get_friend_requests",
+                            "respond_friend_request",
+                        ):
                             response = _process_contact_request(
                                 message, contacts, session,
                             )
