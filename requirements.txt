@@ -2,3 +2,5 @@
 # Phase 0: Python standard library only.
 # Runtime dependencies
 PySide6==6.12.1
+argon2-cffi
+cryptography

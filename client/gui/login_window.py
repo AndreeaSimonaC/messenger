@@ -1,7 +1,7 @@
 
 """Provide the Port2K sign-in window."""
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QSettings, Qt, Signal
 from PySide6.QtWidgets import (
     QCheckBox,
     QFrame,
@@ -35,6 +35,7 @@ class LoginWindow(QMainWindow):
         super().__init__()
         self.setWindowTitle("Port2K Messenger")
         self.setFixedSize(330, 620)
+        self._settings = QSettings("Port2K", "Port2K")
         self._build_ui()
 
     def _build_ui(self) -> None:
@@ -67,8 +68,10 @@ class LoginWindow(QMainWindow):
         layout.addWidget(self.password)
 
         self.remember_id = QCheckBox("Remember my ID")
-        self.remember_id.setEnabled(False)
-        self.remember_id.setToolTip("Available in Phase 1.2.")
+        saved_id = self._settings.value("remembered_id", "", type=str)
+        self.username.setText(saved_id)
+        self.remember_id.setChecked(bool(saved_id))
+        self.remember_id.toggled.connect(self._forget_id)
 
         self.invisible = QCheckBox("Sign in as invisible")
 
@@ -111,7 +114,7 @@ class LoginWindow(QMainWindow):
         layout.addStretch()
 
         self.setCentralWidget(central)
-        self.statusBar().showMessage("Not connected | GUI Preview")
+        self.statusBar().showMessage("Not connected")
 
         messenger_menu = self.menuBar().addMenu("Messenger")
         messenger_menu.addAction("Exit", self.close)
@@ -153,3 +156,33 @@ class LoginWindow(QMainWindow):
         """Remove the password from the sign-in field."""
         self.password.clear()
         self.feedback.clear()
+    def set_busy(self, busy: bool) -> None:
+        """Enable or disable the sign-in form during network operations.
+
+        Args:
+            busy: Whether a network request is being processed.
+        """
+        self.centralWidget().setEnabled(not busy)
+
+        message = "Signing in..." if busy else "Not connected"
+        self.statusBar().showMessage(message)
+
+    def remember_username(self, username: str) -> None:
+        """Save the authenticated ID if the remember option is enabled.
+
+        Args:
+            username: Successfully authenticated account username.
+        """
+        if self.remember_id.isChecked():
+            self._settings.setValue("remembered_id", username)
+        else:
+            self._settings.remove("remembered_id")
+
+    def _forget_id(self, checked: bool) -> None:
+        """Remove the remembered ID when the option is disabled.
+
+        Args:
+            checked: Current state of the remember checkbox.
+        """
+        if not checked:
+            self._settings.remove("remembered_id")

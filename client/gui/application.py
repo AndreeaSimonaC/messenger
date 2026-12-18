@@ -2,31 +2,59 @@
 
 import sys
 
+from PySide6.QtCore import QObject, QThread, Signal, Slot
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from client.gui.buddy_list import BuddyListWindow
 from client.gui.login_window import LoginWindow
+from client.gui.network_worker import NetworkWorker
 from client.gui.signup_window import SignupWindow
 from client.gui.theme import apply_theme
 
 
-class ApplicationController:
-    """Coordinate navigation between the Port2K windows."""
+class ApplicationController(QObject):
+    """Coordinate application windows and account operations."""
+
+    login_requested = Signal(str, str, bool)
+    signup_requested = Signal(dict)
+    logout_requested = Signal()
 
     def __init__(self) -> None:
         """Initialize application windows and connect signals."""
+        super().__init__()
+
         self.login = LoginWindow()
         self.signup = SignupWindow()
         self.buddy_list = BuddyListWindow()
 
+        self._signed_in = False
+
         self.login.signup_requested.connect(self.show_signup)
-        self.login.preview_requested.connect(self.show_buddy_list)
+        self.login.preview_requested.connect(self.show_preview)
         self.login.login_requested.connect(self.handle_login)
 
         self.signup.back_requested.connect(self.show_login)
         self.signup.signup_requested.connect(self.handle_signup)
 
-        self.buddy_list.logout_requested.connect(self.show_login)
+        self.buddy_list.logout_requested.connect(self.handle_logout)
+
+        self._thread = QThread(self)
+        self._worker = NetworkWorker()
+        self._worker.moveToThread(self._thread)
+
+        self.login_requested.connect(self._worker.login)
+        self.signup_requested.connect(self._worker.signup)
+        self.logout_requested.connect(self._worker.logout)
+
+        self._worker.login_succeeded.connect(self._login_success)
+        self._worker.signup_succeeded.connect(self._signup_success)
+        self._worker.logout_succeeded.connect(self._logout_success)
+        self._worker.failed.connect(self._request_failed)
+
+        self._thread.finished.connect(self._worker.close)
+        self._thread.finished.connect(self._worker.deleteLater)
+
+        self._thread.start()
 
     def show_login(self) -> None:
         """Display the login window and hide the other windows."""
@@ -47,7 +75,7 @@ class ApplicationController:
         self.buddy_list.hide()
 
     def show_buddy_list(self) -> None:
-        """Display the unauthenticated buddy list preview."""
+        """Display the buddy list and hide authentication windows."""
         self.login.clear_password()
         self.signup.clear_passwords()
 
@@ -55,34 +83,105 @@ class ApplicationController:
         self.login.hide()
         self.signup.hide()
 
+    def show_preview(self) -> None:
+        """Display the unauthenticated buddy list preview."""
+        self.buddy_list.show_preview()
+        self.show_buddy_list()
+
     def handle_login(self, username: str, password: str,
                      invisible: bool) -> None:
-        """Handle a login request without authenticating yet.
+        """Forward a login request to the network worker.
 
         Args:
             username: Requested Port2K username.
-            password: Entered password, not stored or transmitted.
+            password: Entered account password.
             invisible: Requested invisible presence mode.
         """
         self.login.clear_password()
-        QMessageBox.information(
-            self.login, "Sign In",
-            "The sign-in form is ready.\n\n"
-            "Authentication will be connected in Phase 1.2.",
-        )
+        self.login.set_busy(True)
 
-    def handle_signup(self, account: dict) -> None:
-        """Handle a validated registration request in preview mode.
+        self.login_requested.emit(username, password, invisible)
+
+    def handle_signup(self, account: dict[str, str]) -> None:
+        """Forward a registration request to the network worker.
 
         Args:
-            account: Registration data, not persisted or transmitted.
+            account: Validated account registration data.
         """
         self.signup.clear_passwords()
+        self.signup.set_busy(True)
+
+        self.signup_requested.emit(account)
+
+    def handle_logout(self) -> None:
+        """End the current session or close the buddy list preview."""
+        if not self._signed_in:
+            self.show_login()
+            return
+
+        self.buddy_list.setEnabled(False)
+        self.logout_requested.emit()
+
+    @Slot(dict)
+    def _login_success(self, user: dict[str, str]) -> None:
+        """Display the authenticated user's buddy list.
+
+        Args:
+            user: Authenticated user profile.
+        """
+        self._signed_in = True
+
+        self.login.set_busy(False)
+        self.login.remember_username(user["username"])
+
+        self.buddy_list.set_profile(user)
+        self.show_buddy_list()
+
+    @Slot(str)
+    def _signup_success(self, username: str) -> None:
+        """Return to the login form after successful registration.
+
+        Args:
+            username: Newly registered account username.
+        """
+        self.signup.set_busy(False)
+        self.show_login()
+        self.login.username.setText(username)
+
         QMessageBox.information(
-            self.signup, "Registration",
-            "Your registration form passed local validation.\n\n"
-            "Account creation will be available in Phase 1.2.",
+            self.login, "Welcome to Port2K",
+            "Your account has been created successfully!\n\n"
+            "You can now sign in.",
         )
+
+    @Slot()
+    def _logout_success(self) -> None:
+        """Return to the login window after signing out."""
+        self._signed_in = False
+        self.buddy_list.setEnabled(True)
+        self.show_login()
+
+    @Slot(str, str)
+    def _request_failed(self, operation: str, message: str) -> None:
+        """Display a network or authentication error.
+
+        Args:
+            operation: Failed account operation.
+            message: Error message to display.
+        """
+        if operation == "login":
+            self.login.set_busy(False)
+            self.login.feedback.setText(message)
+
+        elif operation == "signup":
+            self.signup.set_busy(False)
+            self.signup.feedback.setText(message)
+
+    @Slot()
+    def shutdown(self) -> None:
+        """Stop the network thread before application termination."""
+        self._thread.quit()
+        self._thread.wait()
 
 
 def main() -> None:
@@ -94,6 +193,7 @@ def main() -> None:
     apply_theme(app)
 
     controller = ApplicationController()
+    app.aboutToQuit.connect(controller.shutdown)
     controller.show_login()
 
     sys.exit(app.exec())

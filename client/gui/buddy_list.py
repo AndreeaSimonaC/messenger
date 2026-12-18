@@ -149,6 +149,7 @@ class BuddyListWindow(QMainWindow):
         profile.setSpacing(4)
 
         self.display_name = QLabel("Guest")
+        self.display_name.setTextFormat(Qt.TextFormat.PlainText)
         self.display_name.setObjectName("profileName")
 
         self.status = QComboBox()
@@ -221,6 +222,13 @@ class BuddyListWindow(QMainWindow):
         self.contacts.setIconSize(QSize(18, 18))
         self.contacts.setAnimated(True)
 
+        self._populate_preview_contacts()
+        self.contacts.itemDoubleClicked.connect(self._open_contact)
+
+        return self.contacts
+
+    def _populate_preview_contacts(self) -> None:
+        """Populate the contact tree with demonstration contacts."""
         friends = self._add_group("Friends (3/5)")
         family = self._add_group("Family (1/2)")
         others = self._add_group("Other Contacts (0/1)")
@@ -230,7 +238,6 @@ class BuddyListWindow(QMainWindow):
         self._add_contact(friends, "Charlie", "Busy", "Studying...")
         self._add_contact(friends, "Delta", "Offline")
         self._add_contact(friends, "Echo", "Offline")
-
         self._add_contact(family, "Foxtrot", "Away", "Be right back")
         self._add_contact(family, "Golf", "Offline")
         self._add_contact(others, "Hotel", "Offline")
@@ -238,10 +245,6 @@ class BuddyListWindow(QMainWindow):
         friends.setExpanded(True)
         family.setExpanded(False)
         others.setExpanded(False)
-
-        self.contacts.itemDoubleClicked.connect(self._open_contact)
-
-        return self.contacts
 
     def _add_group(self, name: str) -> QTreeWidgetItem:
         """Add a top-level contact group to the tree.
@@ -348,7 +351,7 @@ class BuddyListWindow(QMainWindow):
                 contact.setHidden(not matches)
                 visible = visible or matches
 
-            group.setHidden(not visible)
+            group.setHidden(bool(query) and not visible)
 
             if query and visible:
                 group.setExpanded(True)
@@ -393,3 +396,45 @@ class BuddyListWindow(QMainWindow):
             "Good times never go offline.\n"
             "The internet grew up. We didn't have to.",
         )
+
+    def set_profile(self, user: dict[str, str]) -> None:
+        """Display the authenticated user's profile.
+
+        Args:
+            user: Profile received from the Port2K server.
+        """
+        self.setWindowTitle("Port2K Messenger")
+
+        self.display_name.setText(user["display_name"])
+        self.display_name.setToolTip(user["username"])
+        self.status.setCurrentText(user["status"])
+        self.status.setEnabled(False)
+
+        self.status_message.clear()
+        self.status_message.setEnabled(False)
+
+        self.contacts.clear()
+        self.search.clear()
+
+        friends = self._add_group("Friends (0/0)")
+        friends.setExpanded(True)
+
+        self.statusBar().showMessage(f"Connected | {user['status']}")
+
+    def show_preview(self) -> None:
+        """Restore the guest profile and demonstration contacts."""
+        self.setWindowTitle("Port2K Messenger - Preview")
+
+        self.display_name.setText("Guest")
+        self.display_name.setToolTip("")
+        self.status.setCurrentText("Offline")
+        self.status.setEnabled(True)
+
+        self.status_message.clear()
+        self.status_message.setEnabled(True)
+
+        self.contacts.clear()
+        self.search.clear()
+        self._populate_preview_contacts()
+
+        self.statusBar().showMessage("Preview mode | Demo contacts")
