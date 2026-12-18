@@ -4,6 +4,7 @@ import re
 import sqlite3
 
 from server.database import Database
+from server.session_registry import SessionRegistry
 
 
 class ContactError(ValueError):
@@ -13,13 +14,20 @@ class ContactError(ValueError):
 class ContactService:
     """Manage contact operations using persistent account storage."""
 
-    def __init__(self, database: Database) -> None:
+    def __init__(
+        self, database: Database,
+        sessions: SessionRegistry | None = None,
+    ) -> None:
         """Initialize the contact service.
 
         Args:
             database: Shared account and friendship database.
+            sessions: Optional shared authenticated session registry.
         """
         self._database = database
+        self._sessions = (
+            sessions if sessions is not None else SessionRegistry()
+        )
 
     def search_user(
         self, user_id: str, username: str,
@@ -179,3 +187,44 @@ class ContactService:
             }
             for friend in friends
         ]
+
+    def get_friends_with_presence(
+        self, user_id: str,
+    ) -> list[dict[str, str]]:
+        """Retrieve accepted contacts with their public presence.
+
+        Args:
+            user_id: Permanent identifier of the current account.
+
+        Returns:
+            Public friend profiles containing presence information.
+        """
+        friends = self.get_friends(user_id)
+
+        for friend in friends:
+            friend["status"] = self._get_public_status(
+                friend["user_id"],
+            )
+
+        return friends
+
+    def _get_public_status(self, user_id: str) -> str:
+        """Determine the presence status visible to other users.
+
+        Args:
+            user_id: Permanent identifier of the contact.
+
+        Returns:
+            Public presence status, hiding invisible sessions.
+        """
+        user = self._sessions.get(user_id)
+
+        if user is None:
+            return "Offline"
+
+        status = user.get("status")
+
+        if status in ("Available", "Busy", "Away"):
+            return status
+
+        return "Offline"

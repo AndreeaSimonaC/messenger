@@ -197,7 +197,7 @@ def _process_contact_request(
         return {"type": "respond_friend_request_success"}
 
     if message_type == "get_friends":
-        friends = contacts.get_friends(user_id)
+        friends = contacts.get_friends_with_presence(user_id)
 
         return {
             "type": "friends_success",
@@ -325,7 +325,7 @@ def run_server(host: str = HOST, port: int = PORT) -> None:
     limiter = LoginLimiter()
     database = Database()
     auth = AuthService(database)
-    contacts = ContactService(database)
+    contacts = ContactService(database, sessions)
     tls_context = create_server_context()
     workers: list[threading.Thread] = []
 

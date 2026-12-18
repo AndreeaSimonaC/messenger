@@ -33,6 +33,7 @@ NAME_ROLE = Qt.ItemDataRole.UserRole.value
 USERNAME_ROLE = NAME_ROLE + 1
 USER_ID_ROLE = NAME_ROLE + 2
 FRIENDSHIP_ID_ROLE = NAME_ROLE + 3
+STATUS_ROLE = NAME_ROLE + 4
 
 
 def create_status_icon(status: str, size: int = 18) -> QIcon:
@@ -61,7 +62,10 @@ def create_status_icon(status: str, size: int = 18) -> QIcon:
     painter.drawEllipse(4, 3, size // 3, size // 4)
     painter.end()
 
-    return QIcon(pixmap)
+    icon = QIcon(pixmap)
+    icon.addPixmap(pixmap, QIcon.Mode.Disabled)
+
+    return icon
 
 
 class BuddyListWindow(QMainWindow):
@@ -328,7 +332,7 @@ class BuddyListWindow(QMainWindow):
     def _add_friend(
         self, group: QTreeWidgetItem, friend: dict[str, str],
     ) -> QTreeWidgetItem:
-        """Add an authenticated account's accepted contact.
+        """Add an accepted contact with public presence information.
 
         Args:
             group: Parent contact group.
@@ -339,18 +343,29 @@ class BuddyListWindow(QMainWindow):
         """
         name = friend["display_name"]
         username = friend["username"]
+        status = friend["status"]
 
-        item = QTreeWidgetItem(group, [f"{name}\n{username}"])
+        details = status
 
+        if name.casefold() != username.casefold():
+            details = f"{username} - {status}"
+
+        item = QTreeWidgetItem(group, [f"{name}\n{details}"])
+
+        item.setIcon(0, create_status_icon(status))
         item.setSizeHint(0, QSize(0, 42))
         item.setData(0, NAME_ROLE, name)
         item.setData(0, USERNAME_ROLE, username)
         item.setData(0, USER_ID_ROLE, friend["user_id"])
+        item.setData(0, STATUS_ROLE, status)
         item.setData(
             0, FRIENDSHIP_ID_ROLE, friend["friendship_id"],
         )
 
-        item.setToolTip(0, f"Port2K ID: {username}")
+        item.setToolTip(0, f"Port2K ID: {username}\nStatus: {status}")
+
+        if status == "Offline":
+            item.setForeground(0, QColor("#999999"))
 
         return item
 
@@ -543,7 +558,7 @@ class BuddyListWindow(QMainWindow):
         group.setExpanded(True)
 
     def set_friends(self, friends: list[dict[str, str]]) -> None:
-        """Display accepted contacts while preserving selection.
+        """Display accepted contacts with their current presence.
 
         Args:
             friends: Accepted contact profiles from the server.
@@ -569,12 +584,29 @@ class BuddyListWindow(QMainWindow):
 
         self._friends = [friend.copy() for friend in friends]
 
+        online_count = sum(
+            friend["status"] != "Offline"
+            for friend in friends
+        )
+
+        ordered_friends = sorted(
+            friends,
+            key=lambda friend: (
+                friend["status"] == "Offline",
+                friend["display_name"].casefold(),
+                friend["username"].casefold(),
+            ),
+        )
+
         self.contacts.clear()
 
-        group = self._add_group(f"Friends ({len(friends)})")
+        group = self._add_group(
+            f"Friends ({online_count}/{len(friends)})"
+        )
+
         selected_item = None
 
-        for friend in friends:
+        for friend in ordered_friends:
             item = self._add_friend(group, friend)
 
             if friend["user_id"] == selected_id:

@@ -339,7 +339,7 @@ class MessengerClient:
         }, "respond_friend_request_success")
 
     def get_friends(self) -> list[dict[str, str]]:
-        """Retrieve the authenticated account's accepted contacts.
+        """Retrieve accepted contacts with public presence information.
 
         Returns:
             List of validated public contact profiles.
@@ -370,7 +370,7 @@ class MessengerClient:
 
             for field in (
                 "friendship_id", "user_id",
-                "username", "display_name",
+                "username", "display_name", "status",
             ):
                 value = friend.get(field)
 
@@ -379,6 +379,12 @@ class MessengerClient:
                     raise ValueError("Invalid friend profile.")
 
                 profile[field] = value
+
+            if profile["status"] not in (
+                "Available", "Busy", "Away", "Offline",
+            ):
+                self._close()
+                raise ValueError("Invalid contact presence status.")
 
             profiles.append(profile)
 
