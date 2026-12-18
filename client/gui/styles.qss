@@ -1,0 +1,414 @@
+
+/* Port2K Classic Theme */
+
+QWidget {
+    font-family: "Tahoma", "Segoe UI";
+    font-size: 11px;
+    color: #205C42;
+}
+
+QMainWindow, QDialog {
+    background-color: #F4EBD8;
+}
+
+QLabel {
+    background: transparent;
+}
+
+QLabel#logoFallback {
+    font-size: 32px;
+    font-weight: bold;
+}
+
+QLabel#heading {
+    font-size: 21px;
+    font-weight: bold;
+}
+
+QLabel#subtitle {
+    color: #567461;
+    font-size: 11px;
+}
+
+QLabel#statusText {
+    color: #617567;
+}
+
+QLabel#errorText {
+    color: #A63F35;
+}
+
+QLineEdit, QComboBox {
+    background-color: #FFFFFF;
+    border: 1px solid #879D88;
+    border-radius: 3px;
+    padding: 6px;
+    min-height: 18px;
+    selection-background-color: #36865D;
+    selection-color: #FFFFFF;
+}
+
+QLineEdit:focus, QComboBox:focus {
+    border: 1px solid #36865D;
+}
+
+QLineEdit:disabled {
+    background-color: #E5E1D5;
+    color: #8A9489;
+}
+
+QPushButton {
+    background: qlineargradient(
+        x1: 0, y1: 0, x2: 0, y2: 1,
+        stop: 0 #F9F7ED,
+        stop: 1 #DEDCCB
+    );
+    border: 1px solid #879D88;
+    border-radius: 3px;
+    padding: 7px 12px;
+    min-height: 16px;
+}
+
+QPushButton:hover {
+    background-color: #E0EBD5;
+    border-color: #36865D;
+}
+
+QPushButton:pressed {
+    background-color: #C5D8BD;
+}
+
+QPushButton:disabled {
+    color: #9B9F94;
+    background-color: #E5E1D5;
+    border-color: #C7C7B9;
+}
+
+QPushButton#primaryButton {
+    background: qlineargradient(
+        x1: 0, y1: 0, x2: 0, y2: 1,
+        stop: 0 #52A372,
+        stop: 1 #36865D
+    );
+    color: #FFFFFF;
+    font-weight: bold;
+    border: 1px solid #205C42;
+}
+
+QPushButton#primaryButton:hover {
+    background-color: #438E63;
+}
+
+QPushButton#primaryButton:pressed {
+    background-color: #205C42;
+}
+
+QPushButton#linkButton {
+    background: transparent;
+    border: none;
+    color: #205C42;
+    text-decoration: underline;
+    padding: 3px;
+}
+
+QPushButton#linkButton:hover {
+    color: #36865D;
+}
+
+QCheckBox {
+    spacing: 6px;
+}
+
+QCheckBox::indicator {
+    width: 13px;
+    height: 13px;
+}
+
+QCheckBox::indicator:unchecked {
+    background-color: #FFFFFF;
+    border: 1px solid #879D88;
+}
+
+QCheckBox::indicator:checked {
+    background-color: #36865D;
+    border: 2px solid #205C42;
+}
+
+QCheckBox:disabled {
+    color: #929B90;
+}
+
+QFrame#separator {
+    background-color: #C8C4B4;
+    max-height: 1px;
+}
+
+QFrame#profilePanel {
+    background-color: #E7DDC6;
+    border: 1px solid #B7C4AF;
+    border-radius: 3px;
+}
+
+QTreeWidget {
+    background-color: #FFFFFF;
+    border: 1px solid #879D88;
+    alternate-background-color: #F5F7EF;
+    outline: none;
+}
+
+QTreeWidget::item {
+    min-height: 25px;
+    padding: 3px;
+}
+
+QTreeWidget::item:selected {
+    background-color: #CDE1C6;
+    color: #205C42;
+}
+
+QMenuBar {
+    background-color: #E7DDC6;
+    border-bottom: 1px solid #C8C4B4;
+}
+
+QMenuBar::item {
+    padding: 5px 8px;
+}
+
+QMenuBar::item:selected, QMenu::item:selected {
+    background-color: #CDE1C6;
+}
+
+QMenu {
+    background-color: #F4EBD8;
+    border: 1px solid #879D88;
+}
+
+QMenu::item {
+    padding: 5px 20px;
+}
+
+QStatusBar {
+    background-color: #E7DDC6;
+    border-top: 1px solid #C8C4B4;
+}
+
+QToolTip {
+    background-color: #FFFBE8;
+    border: 1px solid #879D88;
+    color: #205C42;
+}
+/* =========================================
+   Port2K Buddy List - Classic Y2K
+   ========================================= */
+
+QMainWindow#buddyWindow {
+    background-color: #F4EBD8;
+}
+
+QWidget#buddyCentral {
+    background-color: #F4EBD8;
+}
+
+QMainWindow#buddyWindow QWidget {
+    font-family: "Tahoma", "Segoe UI";
+    font-size: 12px;
+}
+
+/* Profile header */
+
+QFrame#buddyHeader {
+    background: qlineargradient(
+        x1: 0, y1: 0, x2: 0, y2: 1,
+        stop: 0 #F2F6E5,
+        stop: 0.45 #DCE9CA,
+        stop: 1 #C6DDB5
+    );
+    border-bottom: 1px solid #97AD88;
+}
+
+QLabel#profileAvatar {
+    background-color: #FFFFFF;
+    border: 2px solid #FFFFFF;
+    border-radius: 4px;
+}
+
+QLabel#profileName {
+    color: #205C42;
+    font-size: 18px;
+    font-weight: bold;
+}
+
+/* Presence */
+
+QComboBox#presenceCombo {
+    background: qlineargradient(
+        x1: 0, y1: 0, x2: 0, y2: 1,
+        stop: 0 #FFFFFF,
+        stop: 1 #EBF0E0
+    );
+    border: 1px solid #92A986;
+    border-radius: 3px;
+    padding: 3px 6px;
+    min-height: 20px;
+}
+
+QComboBox#presenceCombo::drop-down {
+    width: 20px;
+    border-left: 1px solid #B4C4A8;
+}
+
+QComboBox#presenceCombo QAbstractItemView {
+    background-color: #F7F9F1;
+    selection-background-color: #CDE1C6;
+    selection-color: #205C42;
+    border: 1px solid #92A986;
+}
+
+QLineEdit#personalMessage {
+    background-color: rgba(255, 255, 255, 150);
+    border: 1px solid #B2C4A4;
+    border-radius: 3px;
+    color: #55744C;
+    font-style: italic;
+    font-size: 11px;
+    padding: 3px 5px;
+}
+
+/* Activity toolbar */
+
+QToolButton#activityButton {
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    padding: 5px 3px;
+    color: #205C42;
+    font-size: 11px;
+    min-height: 45px;
+}
+
+QToolButton#activityButton:hover {
+    background: qlineargradient(
+        x1: 0, y1: 0, x2: 0, y2: 1,
+        stop: 0 #FFFFFF,
+        stop: 1 #C5DEB1
+    );
+    border: 1px solid #8EAF79;
+}
+
+QToolButton#activityButton:pressed {
+    background-color: #B5CFA2;
+    border: 1px solid #769866;
+}
+
+/* Contact search */
+
+QLineEdit#contactSearch {
+    background-color: #FFFFFF;
+    border: 1px solid #9DAF91;
+    border-radius: 3px;
+    padding: 5px 7px;
+    min-height: 20px;
+}
+
+QLineEdit#contactSearch:focus {
+    border: 1px solid #36865D;
+}
+
+/* Contact groups */
+
+QTreeWidget#contactTree {
+    background-color: #FFFFFF;
+    border: 1px solid #98AD8D;
+    border-radius: 2px;
+    color: #205C42;
+    outline: none;
+    padding: 3px;
+}
+
+QTreeWidget#contactTree::item {
+    padding: 4px;
+    border-bottom: 1px solid #F3F4EF;
+}
+
+QTreeWidget#contactTree::item:hover {
+    background-color: #EDF4E5;
+}
+
+QTreeWidget#contactTree::item:selected {
+    background: qlineargradient(
+        x1: 0, y1: 0, x2: 0, y2: 1,
+        stop: 0 #E3F0D8,
+        stop: 1 #C5DFB7
+    );
+    color: #205C42;
+    border: 1px solid #A9C49C;
+}
+
+/* Scrollbar */
+
+QTreeWidget#contactTree QScrollBar:vertical {
+    background-color: #EDF1E5;
+    width: 12px;
+    margin: 0;
+}
+
+QTreeWidget#contactTree QScrollBar::handle:vertical {
+    background: qlineargradient(
+        x1: 0, y1: 0, x2: 1, y2: 0,
+        stop: 0 #DFE8D4,
+        stop: 1 #B8CDA9
+    );
+    border: 1px solid #9BAE8C;
+    border-radius: 3px;
+    min-height: 24px;
+}
+
+QTreeWidget#contactTree QScrollBar::handle:vertical:hover {
+    background-color: #A7C496;
+}
+
+QTreeWidget#contactTree QScrollBar::add-line:vertical,
+QTreeWidget#contactTree QScrollBar::sub-line:vertical {
+    height: 0;
+}
+
+QTreeWidget#contactTree QScrollBar::add-page:vertical,
+QTreeWidget#contactTree QScrollBar::sub-page:vertical {
+    background: transparent;
+}
+
+/* Port2K bottom banner */
+
+QFrame#buddyBanner {
+    background: qlineargradient(
+        x1: 0, y1: 0, x2: 0, y2: 1,
+        stop: 0 #F3F6E8,
+        stop: 1 #DFE8CD
+    );
+    border: 1px solid #B0C39F;
+    border-radius: 3px;
+}
+
+QLabel#bannerSlogan {
+    color: #52744A;
+    font-size: 10px;
+    font-style: italic;
+}
+
+/* Menu and status bar */
+
+QMainWindow#buddyWindow QMenuBar {
+    background-color: #E7DDC6;
+    font-size: 11px;
+}
+
+QMainWindow#buddyWindow QMenuBar::item {
+    padding: 5px 6px;
+}
+
+QMainWindow#buddyWindow QStatusBar {
+    background-color: #E7DDC6;
+    border-top: 1px solid #B7C4AF;
+    font-size: 10px;
+}
