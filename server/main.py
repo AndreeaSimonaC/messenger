@@ -1,21 +1,116 @@
-"""Run a multi-client TCP server using one thread per connection."""
+"""Run a multi-client TLS server using one thread per connection."""
 
 import argparse
 import logging
 import socket
+import sqlite3
+import ssl
 import threading
 
+from argon2.exceptions import HashingError
+
+from server.auth import AuthenticationError, AuthService
 from server.client_registry import ClientRegistry
+from server.database import Database
 from shared.protocol import receive_message, send_message
+from shared.tls import create_server_context
 
 HOST = "127.0.0.1"
 PORT = 5050
 LOGGER = logging.getLogger(__name__)
 
+def _read_text(message: dict[str, object], field: str) -> str:
+    """Extract a valid text field from a request.
+
+    Args:
+        message: Received client request.
+        field: Required field name.
+
+    Returns:
+        Valid text value.
+
+    Raises:
+        AuthenticationError: If the field is invalid or missing.
+    """
+    value = message.get(field)
+
+    if not isinstance(value, str):
+        raise AuthenticationError(f"Invalid field: {field}.")
+
+    try:
+        value.encode("utf-8")
+    except UnicodeError as error:
+        raise AuthenticationError(f"Invalid field: {field}.") from error
+
+    return value
+
+
+def _process_auth_request(
+    message: dict[str, object],
+    auth: AuthService,
+    session: dict[str, str],
+) -> dict[str, object]:
+    """Process account requests and update the current session.
+
+    Args:
+        message: Received client request.
+        auth: Shared authentication service.
+        session: Current authenticated user data.
+
+    Returns:
+        Server response.
+
+    Raises:
+        AuthenticationError: If the request is invalid or rejected.
+    """
+    message_type = message.get("type")
+
+    if message_type == "signup":
+        if session:
+            raise AuthenticationError("Already signed in.")
+
+        user_id = auth.register(
+            _read_text(message, "username"),
+            _read_text(message, "display_name"),
+            _read_text(message, "email"),
+            _read_text(message, "password"),
+        )
+
+        return {"type": "signup_success", "user_id": user_id}
+
+    if message_type == "login":
+        if session:
+            raise AuthenticationError("Already signed in.")
+
+        invisible = message.get("invisible", False)
+
+        if not isinstance(invisible, bool):
+            raise AuthenticationError("Invalid presence status.")
+
+        user = auth.authenticate(
+            _read_text(message, "username"),
+            _read_text(message, "password"),
+        )
+
+        session.update(user)
+        session["status"] = "Invisible" if invisible else "Available"
+
+        return {"type": "login_success", "user": session.copy()}
+
+    if message_type == "logout":
+        if not session:
+            raise AuthenticationError("Not signed in.")
+
+        session.clear()
+        return {"type": "logout_success"}
+
+    raise AuthenticationError("Unsupported request.")
+
 
 def handle_client(connection: socket.socket, address: tuple[str, int],
-                  registry: ClientRegistry) -> None:
-    """Manage a client connection and process control requests.
+                  registry: ClientRegistry, auth: AuthService,
+                  tls_context: ssl.SSLContext) -> None:
+    """Manage a secure client connection and process requests.
 
     Register the client, send its ID, process requests and remove
     the connection from the registry when it terminates.
@@ -24,7 +119,22 @@ def handle_client(connection: socket.socket, address: tuple[str, int],
         connection: Connected TCP socket.
         address: Client IPv4 address and source port.
         registry: Shared registry of active client connections.
+        auth: Shared authentication service.
+        tls_context: Server-side TLS context.
     """
+    try:
+        connection.settimeout(5)
+        connection = tls_context.wrap_socket(
+            connection, server_side=True,
+        )
+        connection.settimeout(None)
+    except OSError:
+        connection.close()
+        LOGGER.warning("TLS connection rejected from %s", address)
+        return
+
+    session: dict[str, str] = {}
+
     with connection:
         client_id = registry.register(connection)
 
@@ -46,21 +156,35 @@ def handle_client(connection: socket.socket, address: tuple[str, int],
                 if message_type == "ping":
                     send_message(connection, {"type": "pong"})
                 else:
-                    send_message(connection, {
-                        "type": "error",
-                        "message": "Unsupported request.",
-                    })
+                    try:
+                        response = _process_auth_request(
+                            message, auth, session,
+                        )
+                    except AuthenticationError as error:
+                        response = {
+                            "type": "error",
+                            "message": str(error),
+                        }
+                    except (sqlite3.Error, HashingError):
+                        LOGGER.error("Account operation failed.")
+                        response = {
+                            "type": "error",
+                            "message": "Internal server error.",
+                        }
 
-        except (OSError, ValueError) as error:
-            LOGGER.info("Connection ended: %s (%s)", client_id, error)
+                    send_message(connection, response)
+
+        except (OSError, ValueError):
+            LOGGER.info("Connection ended: %s", client_id)
         finally:
+            session.clear()
             registry.unregister(client_id)
             LOGGER.info("Disconnected %s; active=%d",
                         client_id, registry.count())
 
 
 def run_server(host: str = HOST, port: int = PORT) -> None:
-    """Start the TCP server and manage concurrent connections.
+    """Start the TLS server and manage concurrent connections.
 
     Create a worker thread for each accepted client and close
     active connections when the server is interrupted.
@@ -74,6 +198,8 @@ def run_server(host: str = HOST, port: int = PORT) -> None:
         OverflowError: If the port is outside the valid range.
     """
     registry = ClientRegistry()
+    auth = AuthService(Database())
+    tls_context = create_server_context()
     workers: list[threading.Thread] = []
 
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
@@ -89,7 +215,7 @@ def run_server(host: str = HOST, port: int = PORT) -> None:
 
                 worker = threading.Thread(
                     target=handle_client,
-                    args=(connection, address, registry),
+                    args=(connection, address, registry, auth, tls_context),
                     daemon=True,
                 )
                 worker.start()

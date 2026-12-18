@@ -1,21 +1,34 @@
-"""Manage client TCP communication independently of the UI."""
+"""Manage secure client TCP communication independently of the UI."""
 
 import socket
+from pathlib import Path
 
 from shared.protocol import receive_message, send_message
+from shared.tls import CERT_PATH, create_client_context
+
+
+class RequestError(ValueError):
+    """Represent a request rejected by the server."""
 
 
 class MessengerClient:
-    """Manage a synchronous TCP connection to the Port2K server.
+    """Manage a synchronous TLS connection to the Port2K server.
 
     Attributes:
         client_id: Temporary client ID, or None if disconnected.
+        user: Authenticated user profile, or None if signed out.
     """
 
-    def __init__(self) -> None:
-        """Initialize a disconnected client without an ID."""
+    def __init__(self, cert_path: Path = CERT_PATH) -> None:
+        """Initialize a disconnected client without an ID.
+
+        Args:
+            cert_path: Trusted server certificate path.
+        """
+        self._cert_path = cert_path
         self._socket: socket.socket | None = None
         self.client_id: str | None = None
+        self.user: dict[str, str] | None = None
 
     def connect(self, host: str = "127.0.0.1", port: int = 5050) -> str:
         """Connect to the server and receive a temporary client ID.
@@ -36,9 +49,14 @@ class MessengerClient:
         if self._socket is not None:
             raise RuntimeError("Already connected.")
 
+        context = create_client_context(self._cert_path)
         connection = socket.create_connection((host, port), timeout=5)
 
         try:
+            connection = context.wrap_socket(
+                connection, server_hostname=host,
+            )
+
             welcome = receive_message(connection)
             client_id = welcome.get("client_id")
 
@@ -72,6 +90,129 @@ class MessengerClient:
         response = receive_message(self._socket)
         return response.get("type") == "pong"
 
+    def _request(
+        self, message: dict[str, object], expected: str,
+    ) -> dict[str, object]:
+        """Send a request and validate the server response.
+
+        Args:
+            message: Request to send.
+            expected: Expected successful response type.
+
+        Returns:
+            Validated server response.
+
+        Raises:
+            ConnectionError: If no active connection exists.
+            RequestError: If the server rejects the request.
+            ValueError: If the response is invalid.
+            OSError: If communication fails.
+        """
+        if self._socket is None:
+            raise ConnectionError("Not connected.")
+
+        try:
+            send_message(self._socket, message)
+            response = receive_message(self._socket)
+        except (OSError, ValueError):
+            self._close()
+            raise
+
+        if response.get("type") == "error":
+            raise RequestError(str(response.get("message")))
+
+        if response.get("type") != expected:
+            self._close()
+            raise ValueError("Unexpected server response.")
+
+        return response
+
+    def signup(
+        self, username: str, display_name: str,
+        email: str, password: str,
+    ) -> str:
+        """Request the creation of a new account.
+
+        Args:
+            username: Requested account username.
+            display_name: Public display name.
+            email: Account email address.
+            password: Account password.
+
+        Returns:
+            Permanent identifier of the new account.
+        """
+        response = self._request({
+            "type": "signup",
+            "username": username,
+            "display_name": display_name,
+            "email": email,
+            "password": password,
+        }, "signup_success")
+
+        user_id = response.get("user_id")
+
+        if not isinstance(user_id, str):
+            self._close()
+            raise ValueError("Invalid account identifier.")
+
+        return user_id
+
+    def login(
+        self, username: str, password: str, invisible: bool = False,
+    ) -> dict[str, str]:
+        """Authenticate and store the returned user profile.
+
+        Args:
+            username: Account username.
+            password: Account password.
+            invisible: Whether to request invisible presence.
+
+        Returns:
+            Authenticated user profile.
+        """
+        response = self._request({
+            "type": "login",
+            "username": username,
+            "password": password,
+            "invisible": invisible,
+        }, "login_success")
+
+        user = response.get("user")
+
+        if not isinstance(user, dict):
+            self._close()
+            raise ValueError("Invalid user profile.")
+
+        profile: dict[str, str] = {}
+
+        for field in ("user_id", "username", "display_name", "status"):
+            value = user.get(field)
+
+            if not isinstance(value, str):
+                self._close()
+                raise ValueError("Invalid user profile.")
+
+            profile[field] = value
+
+        self.user = profile
+        return profile.copy()
+
+    def logout(self) -> None:
+        """End the account session without closing the connection."""
+        self._request({"type": "logout"}, "logout_success")
+        self.user = None
+
+    def _close(self) -> None:
+        """Close the socket and clear local connection data."""
+        try:
+            if self._socket is not None:
+                self._socket.close()
+        finally:
+            self._socket = None
+            self.client_id = None
+            self.user = None
+
     def disconnect(self) -> None:
         """Notify the server, close the socket and clear the ID."""
         if self._socket is None:
@@ -82,6 +223,4 @@ class MessengerClient:
         except OSError:
             pass
         finally:
-            self._socket.close()
-            self._socket = None
-            self.client_id = None
+            self._close()

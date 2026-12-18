@@ -2,6 +2,7 @@
 """Provide the Port2K account registration window."""
 
 import re
+import string
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
@@ -103,7 +104,7 @@ class SignupWindow(QMainWindow):
 
         layout.addStretch()
         self.setCentralWidget(central)
-        self.statusBar().showMessage("Account Registration | Preview")
+        self.statusBar().showMessage("Account Registration")
 
     def _validate(self) -> str:
         """Validate the registration fields.
@@ -126,8 +127,17 @@ class SignupWindow(QMainWindow):
         if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
             return "Enter a valid email address."
 
-        if len(password) < 15:
-            return "Use a password with at least 15 characters."
+        if len(password) < 8:
+            return "Use a password with at least 8 characters."
+
+        if not any(char.isalpha() for char in password):
+            return "Include at least one letter."
+
+        if not any(char.isdigit() for char in password):
+            return "Include at least one number."
+
+        if not any(char in string.punctuation for char in password):
+            return "Include at least one special character."
 
         if password != confirmation:
             return "Passwords do not match."
@@ -163,3 +173,14 @@ class SignupWindow(QMainWindow):
         """Remove both passwords from the registration form."""
         self.password.clear()
         self.confirm_password.clear()
+
+    def set_busy(self, busy: bool) -> None:
+        """Enable or disable the registration form during requests.
+
+        Args:
+            busy: Whether a registration request is being processed.
+        """
+        self.centralWidget().setEnabled(not busy)
+
+        message = "Creating account..." if busy else "Account Registration"
+        self.statusBar().showMessage(message)

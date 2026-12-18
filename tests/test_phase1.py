@@ -4,11 +4,17 @@ import socket
 import threading
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
-from client.network import MessengerClient
+from client.network import MessengerClient, RequestError
+from server.auth import AuthService
 from server.client_registry import ClientRegistry
+from server.database import Database
+from server.generate_tls import generate_certificate
 from server.main import handle_client
 from shared.protocol import receive_message, send_message
+from shared.tls import create_server_context
 
 
 class PhaseOneTests(unittest.TestCase):
@@ -35,6 +41,7 @@ class PhaseOneTests(unittest.TestCase):
             b.settimeout(2)
             payload = b'{"type":"ping"}'
             frame = len(payload).to_bytes(4, "big") + payload
+
             def send_fragments() -> None:
                 """Send the frame one byte at a time."""
                 for byte in frame:
@@ -45,13 +52,27 @@ class PhaseOneTests(unittest.TestCase):
 
             self.assertEqual(receive_message(b), {"type": "ping"})
             worker.join()
+
     def test_multiple_clients(self) -> None:
-        """Verify concurrent connections, unique IDs and cleanup."""
+        """Verify concurrent TLS connections, sessions and cleanup."""
         registry = ClientRegistry()
-        clients = [MessengerClient() for _ in range(3)]
         workers: list[threading.Thread] = []
 
-        with socket.socket() as listener:
+        with TemporaryDirectory() as directory, socket.socket() as listener:
+            path = Path(directory)
+            generate_certificate(path)
+
+            auth = AuthService(Database(path / "test.db"))
+
+            tls_context = create_server_context(
+                path / "server.crt", path / "server.key",
+            )
+
+            clients = [
+                MessengerClient(path / "server.crt")
+                for _ in range(3)
+            ]
+
             listener.bind(("127.0.0.1", 0))
             listener.listen()
             listener.settimeout(5)
@@ -66,7 +87,10 @@ class PhaseOneTests(unittest.TestCase):
                         connection, address = listener.accept()
                         worker = threading.Thread(
                             target=handle_client,
-                            args=(connection, address, registry),
+                            args=(
+                                connection, address, registry,
+                                auth, tls_context,
+                            ),
                             daemon=True,
                         )
                         workers.append(worker)
@@ -77,6 +101,36 @@ class PhaseOneTests(unittest.TestCase):
                     self.assertEqual(len(set(ids)), 3)
                     self.assertEqual(registry.count(), 3)
                     self.assertTrue(all(c.ping() for c in clients))
+
+                    password = "Port2K_Test_Password_2000"
+
+                    user_id = clients[0].signup(
+                        "andreea", "Andreea",
+                        "andreea@example.com", password,
+                    )
+
+                    with self.assertRaises(RequestError):
+                        clients[0].login("andreea", "wrong_password")
+
+                    user = clients[0].login("andreea", password)
+
+                    self.assertEqual(user["user_id"], user_id)
+                    self.assertEqual(user["status"], "Available")
+                    self.assertNotIn("password_hash", user)
+
+                    clients[0].logout()
+                    self.assertIsNone(clients[0].user)
+                    self.assertTrue(clients[0].ping())
+
+                    user = clients[1].login(
+                        "andreea", password, invisible=True,
+                    )
+
+                    self.assertEqual(user["user_id"], user_id)
+                    self.assertEqual(user["status"], "Invisible")
+
+                    clients[1].logout()
+                    self.assertIsNone(clients[1].user)
 
                     clients[0].disconnect()
                     self.assertTrue(clients[1].ping())
