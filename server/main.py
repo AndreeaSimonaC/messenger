@@ -12,12 +12,14 @@ from argon2.exceptions import HashingError
 from server.auth import AuthenticationError, AuthService
 from server.client_registry import ClientRegistry
 from server.database import Database
+from server.login_limiter import LoginLimiter
 from server.session_registry import SessionRegistry
 from shared.protocol import receive_message, send_message
 from shared.tls import create_server_context
 
 HOST = "127.0.0.1"
 PORT = 5050
+IDLE_TIMEOUT = 35.0
 LOGGER = logging.getLogger(__name__)
 
 
@@ -53,6 +55,7 @@ def _process_auth_request(
     session: dict[str, str],
     sessions: SessionRegistry,
     client_id: str,
+    limiter: LoginLimiter,
 ) -> dict[str, object]:
     """Process account requests and update the current session.
 
@@ -62,6 +65,7 @@ def _process_auth_request(
         session: Current authenticated user data.
         sessions: Shared registry of authenticated accounts.
         client_id: Temporary identifier of the current connection.
+        limiter: Shared authentication attempt limiter.
 
     Returns:
         Server response.
@@ -93,10 +97,19 @@ def _process_auth_request(
         if not isinstance(invisible, bool):
             raise AuthenticationError("Invalid presence status.")
 
-        user = auth.authenticate(
-            _read_text(message, "username"),
-            _read_text(message, "password"),
-        )
+        username = _read_text(message, "username").strip()
+        password = _read_text(message, "password")
+
+        if not 3 <= len(username) <= 32:
+            raise AuthenticationError("Invalid username or password.")
+
+        if not limiter.allow_attempt(username):
+            raise AuthenticationError(
+                "Too many login attempts. Please try again later."
+            )
+
+        user = auth.authenticate(username, password)
+        limiter.reset(username)
 
         user["status"] = "Invisible" if invisible else "Available"
 
@@ -121,7 +134,8 @@ def _process_auth_request(
 def handle_client(connection: socket.socket, address: tuple[str, int],
                   registry: ClientRegistry, auth: AuthService,
                   tls_context: ssl.SSLContext,
-                  sessions: SessionRegistry) -> None:
+                  sessions: SessionRegistry, limiter: LoginLimiter,
+                  idle_timeout: float = IDLE_TIMEOUT) -> None:
     """Manage a secure client connection and process requests.
 
     Register the client, send its ID, process requests and remove
@@ -134,13 +148,15 @@ def handle_client(connection: socket.socket, address: tuple[str, int],
         auth: Shared authentication service.
         tls_context: Server-side TLS context.
         sessions: Shared registry of authenticated accounts.
+        limiter: Shared authentication attempt limiter.
+        idle_timeout: Maximum inactivity during socket operations.
     """
     try:
         connection.settimeout(5)
         connection = tls_context.wrap_socket(
             connection, server_side=True,
         )
-        connection.settimeout(None)
+        connection.settimeout(idle_timeout)
     except OSError:
         connection.close()
         LOGGER.warning("TLS connection rejected from %s", address)
@@ -171,7 +187,8 @@ def handle_client(connection: socket.socket, address: tuple[str, int],
                 else:
                     try:
                         response = _process_auth_request(
-                            message, auth, session, sessions, client_id,
+                            message, auth, session, sessions,
+                            client_id, limiter,
                         )
                     except AuthenticationError as error:
                         response = {
@@ -187,6 +204,8 @@ def handle_client(connection: socket.socket, address: tuple[str, int],
 
                     send_message(connection, response)
 
+        except TimeoutError:
+            LOGGER.info("Connection timed out: %s", client_id)
         except (OSError, ValueError):
             LOGGER.info("Connection ended: %s", client_id)
         finally:
@@ -215,6 +234,7 @@ def run_server(host: str = HOST, port: int = PORT) -> None:
     """
     registry = ClientRegistry()
     sessions = SessionRegistry()
+    limiter = LoginLimiter()
     auth = AuthService(Database())
     tls_context = create_server_context()
     workers: list[threading.Thread] = []
@@ -234,7 +254,7 @@ def run_server(host: str = HOST, port: int = PORT) -> None:
                     target=handle_client,
                     args=(
                         connection, address, registry,
-                        auth, tls_context, sessions,
+                        auth, tls_context, sessions, limiter,
                     ),
                     daemon=True,
                 )

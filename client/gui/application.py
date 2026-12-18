@@ -50,6 +50,7 @@ class ApplicationController(QObject):
         self._worker.signup_succeeded.connect(self._signup_success)
         self._worker.logout_succeeded.connect(self._logout_success)
         self._worker.failed.connect(self._request_failed)
+        self._worker.connection_lost.connect(self._connection_lost)
 
         self._thread.finished.connect(self._worker.close)
         self._thread.finished.connect(self._worker.deleteLater)
@@ -157,9 +158,23 @@ class ApplicationController(QObject):
     @Slot()
     def _logout_success(self) -> None:
         """Return to the login window after signing out."""
+        if not self._signed_in:
+            return
+
         self._signed_in = False
         self.buddy_list.setEnabled(True)
         self.show_login()
+
+    @Slot()
+    def _connection_lost(self) -> None:
+        """Return to the sign-in window after connection loss."""
+        if not self._signed_in:
+            return
+
+        self._logout_success()
+        self.login.feedback.setText(
+            "Connection lost. Please sign in again."
+        )
 
     @Slot(str, str)
     def _request_failed(self, operation: str, message: str) -> None:

@@ -12,10 +12,11 @@ from server.auth import AuthService
 from server.client_registry import ClientRegistry
 from server.database import Database
 from server.generate_tls import generate_certificate
+from server.login_limiter import LoginLimiter
 from server.main import handle_client
 from server.session_registry import SessionRegistry
 from shared.protocol import receive_message, send_message
-from shared.tls import create_server_context
+from shared.tls import create_client_context, create_server_context
 
 
 class PhaseOneTests(unittest.TestCase):
@@ -58,6 +59,7 @@ class PhaseOneTests(unittest.TestCase):
         """Verify concurrent TLS connections, sessions and cleanup."""
         registry = ClientRegistry()
         sessions = SessionRegistry()
+        limiter = LoginLimiter()
         workers: list[threading.Thread] = []
 
         with TemporaryDirectory() as directory, socket.socket() as listener:
@@ -91,7 +93,7 @@ class PhaseOneTests(unittest.TestCase):
                             target=handle_client,
                             args=(
                                 connection, address, registry,
-                                auth, tls_context, sessions,
+                                auth, tls_context, sessions, limiter,
                             ),
                             daemon=True,
                         )
@@ -143,6 +145,17 @@ class PhaseOneTests(unittest.TestCase):
                     self.assertIsNone(clients[1].user)
                     self.assertEqual(sessions.count(), 0)
 
+                    for _ in range(5):
+                        with self.assertRaisesRegex(
+                            RequestError, "Invalid username or password",
+                        ):
+                            clients[2].login("unknown", "wrong_password")
+
+                    with self.assertRaisesRegex(
+                        RequestError, "Too many login attempts",
+                    ):
+                        clients[1].login("UNKNOWN", "wrong_password")
+
                     clients[2].login("andreea", password)
                     self.assertEqual(sessions.count(), 1)
 
@@ -157,6 +170,53 @@ class PhaseOneTests(unittest.TestCase):
 
                 self.assertEqual(registry.count(), 0)
                 self.assertEqual(sessions.count(), 0)
+
+    def test_idle_connection(self) -> None:
+        """Verify that inactive connections are closed and removed."""
+        registry = ClientRegistry()
+        sessions = SessionRegistry()
+        limiter = LoginLimiter()
+
+        with TemporaryDirectory() as directory:
+            path = Path(directory)
+            generate_certificate(path)
+
+            auth = AuthService(Database(path / "test.db"))
+
+            server_context = create_server_context(
+                path / "server.crt", path / "server.key",
+            )
+
+            client_context = create_client_context(path / "server.crt")
+
+            a, b = socket.socketpair()
+
+            with a, b:
+                b.settimeout(5)
+
+                worker = threading.Thread(
+                    target=handle_client,
+                    args=(
+                        a, ("127.0.0.1", 0), registry,
+                        auth, server_context, sessions, limiter,
+                    ),
+                    kwargs={"idle_timeout": 0.5},
+                    daemon=True,
+                )
+                worker.start()
+
+                with client_context.wrap_socket(
+                    b, server_hostname="localhost",
+                ) as client:
+                    welcome = receive_message(client)
+
+                    self.assertEqual(welcome["type"], "welcome")
+
+                    worker.join(timeout=5)
+
+                    self.assertFalse(worker.is_alive())
+                    self.assertEqual(registry.count(), 0)
+                    self.assertEqual(sessions.count(), 0)
 
 
 if __name__ == "__main__":
