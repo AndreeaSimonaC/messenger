@@ -12,12 +12,14 @@ from argon2.exceptions import HashingError
 from server.auth import AuthenticationError, AuthService
 from server.client_registry import ClientRegistry
 from server.database import Database
+from server.session_registry import SessionRegistry
 from shared.protocol import receive_message, send_message
 from shared.tls import create_server_context
 
 HOST = "127.0.0.1"
 PORT = 5050
 LOGGER = logging.getLogger(__name__)
+
 
 def _read_text(message: dict[str, object], field: str) -> str:
     """Extract a valid text field from a request.
@@ -49,6 +51,8 @@ def _process_auth_request(
     message: dict[str, object],
     auth: AuthService,
     session: dict[str, str],
+    sessions: SessionRegistry,
+    client_id: str,
 ) -> dict[str, object]:
     """Process account requests and update the current session.
 
@@ -56,6 +60,8 @@ def _process_auth_request(
         message: Received client request.
         auth: Shared authentication service.
         session: Current authenticated user data.
+        sessions: Shared registry of authenticated accounts.
+        client_id: Temporary identifier of the current connection.
 
     Returns:
         Server response.
@@ -92,8 +98,12 @@ def _process_auth_request(
             _read_text(message, "password"),
         )
 
+        user["status"] = "Invisible" if invisible else "Available"
+
+        if not sessions.register(client_id, user):
+            raise AuthenticationError("This account is already signed in.")
+
         session.update(user)
-        session["status"] = "Invisible" if invisible else "Available"
 
         return {"type": "login_success", "user": session.copy()}
 
@@ -101,6 +111,7 @@ def _process_auth_request(
         if not session:
             raise AuthenticationError("Not signed in.")
 
+        sessions.unregister(session["user_id"], client_id)
         session.clear()
         return {"type": "logout_success"}
 
@@ -109,7 +120,8 @@ def _process_auth_request(
 
 def handle_client(connection: socket.socket, address: tuple[str, int],
                   registry: ClientRegistry, auth: AuthService,
-                  tls_context: ssl.SSLContext) -> None:
+                  tls_context: ssl.SSLContext,
+                  sessions: SessionRegistry) -> None:
     """Manage a secure client connection and process requests.
 
     Register the client, send its ID, process requests and remove
@@ -121,6 +133,7 @@ def handle_client(connection: socket.socket, address: tuple[str, int],
         registry: Shared registry of active client connections.
         auth: Shared authentication service.
         tls_context: Server-side TLS context.
+        sessions: Shared registry of authenticated accounts.
     """
     try:
         connection.settimeout(5)
@@ -158,7 +171,7 @@ def handle_client(connection: socket.socket, address: tuple[str, int],
                 else:
                     try:
                         response = _process_auth_request(
-                            message, auth, session,
+                            message, auth, session, sessions, client_id,
                         )
                     except AuthenticationError as error:
                         response = {
@@ -177,6 +190,9 @@ def handle_client(connection: socket.socket, address: tuple[str, int],
         except (OSError, ValueError):
             LOGGER.info("Connection ended: %s", client_id)
         finally:
+            if session:
+                sessions.unregister(session["user_id"], client_id)
+
             session.clear()
             registry.unregister(client_id)
             LOGGER.info("Disconnected %s; active=%d",
@@ -198,6 +214,7 @@ def run_server(host: str = HOST, port: int = PORT) -> None:
         OverflowError: If the port is outside the valid range.
     """
     registry = ClientRegistry()
+    sessions = SessionRegistry()
     auth = AuthService(Database())
     tls_context = create_server_context()
     workers: list[threading.Thread] = []
@@ -215,7 +232,10 @@ def run_server(host: str = HOST, port: int = PORT) -> None:
 
                 worker = threading.Thread(
                     target=handle_client,
-                    args=(connection, address, registry, auth, tls_context),
+                    args=(
+                        connection, address, registry,
+                        auth, tls_context, sessions,
+                    ),
                     daemon=True,
                 )
                 worker.start()

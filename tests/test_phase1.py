@@ -13,6 +13,7 @@ from server.client_registry import ClientRegistry
 from server.database import Database
 from server.generate_tls import generate_certificate
 from server.main import handle_client
+from server.session_registry import SessionRegistry
 from shared.protocol import receive_message, send_message
 from shared.tls import create_server_context
 
@@ -56,6 +57,7 @@ class PhaseOneTests(unittest.TestCase):
     def test_multiple_clients(self) -> None:
         """Verify concurrent TLS connections, sessions and cleanup."""
         registry = ClientRegistry()
+        sessions = SessionRegistry()
         workers: list[threading.Thread] = []
 
         with TemporaryDirectory() as directory, socket.socket() as listener:
@@ -89,7 +91,7 @@ class PhaseOneTests(unittest.TestCase):
                             target=handle_client,
                             args=(
                                 connection, address, registry,
-                                auth, tls_context,
+                                auth, tls_context, sessions,
                             ),
                             daemon=True,
                         )
@@ -117,10 +119,18 @@ class PhaseOneTests(unittest.TestCase):
                     self.assertEqual(user["user_id"], user_id)
                     self.assertEqual(user["status"], "Available")
                     self.assertNotIn("password_hash", user)
+                    self.assertEqual(sessions.count(), 1)
+
+                    with self.assertRaises(RequestError):
+                        clients[1].login("andreea", password)
+
+                    self.assertEqual(sessions.count(), 1)
+                    self.assertIsNone(clients[1].user)
 
                     clients[0].logout()
                     self.assertIsNone(clients[0].user)
                     self.assertTrue(clients[0].ping())
+                    self.assertEqual(sessions.count(), 0)
 
                     user = clients[1].login(
                         "andreea", password, invisible=True,
@@ -131,6 +141,10 @@ class PhaseOneTests(unittest.TestCase):
 
                     clients[1].logout()
                     self.assertIsNone(clients[1].user)
+                    self.assertEqual(sessions.count(), 0)
+
+                    clients[2].login("andreea", password)
+                    self.assertEqual(sessions.count(), 1)
 
                     clients[0].disconnect()
                     self.assertTrue(clients[1].ping())
@@ -142,6 +156,7 @@ class PhaseOneTests(unittest.TestCase):
                         worker.join(timeout=5)
 
                 self.assertEqual(registry.count(), 0)
+                self.assertEqual(sessions.count(), 0)
 
 
 if __name__ == "__main__":
