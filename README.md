@@ -416,6 +416,34 @@ The server will manage connections and route messages, while clients will handle
 🔵 Manual testing using multiple graphical clients.  
 🟢 PEP 8 and PEP 257 compliance checks using Ruff.  
 
+## Phase 4 - Graphical User Interface
+
+**Status:** Completed
+
+The GUI was developed in the previous phases to make it easier
+to visualize and test each new feature as it was implemented.
+Future interface changes will be made if needed along 
+with the next steps.
+
+### Implementation
+
+🟢 Implemented formatted conversation threads.  
+🟢 Displayed sender names, timestamps and message content.  
+🟢 Implemented message composition and transmission controls.  
+🟢 Integrated recipient selection through the buddy list.  
+🟢 Implemented conversation history viewing and contact filtering.  
+🔵 Maintained GUI responsiveness through a dedicated network worker.  
+🟣 Applied consistent retro-inspired graphical styling.  
+
+### Validation
+
+🟢 Verified message composition, transmission and reception.  
+🟢 Verified sender identification and conversation formatting.  
+🟢 Verified recipient selection and conversation navigation.  
+🟢 Verified persistent conversation history viewing.  
+🔵 Verified graphical application stability using multiple clients.  
+🟢 PEP 8 and PEP 257 compliance checks using Ruff.  
+
 ## Development Progress
 
 - [x] Phase 0 - Project Initialization 🔵
@@ -451,7 +479,7 @@ The server will manage connections and route messages, while clients will handle
   - [x] 3.5 - Delivery Acknowledgment 🔵
   - [x] 3.6 - Unread Message Notifications 🟣
   - [x] 3.7 - Testing & Documentation 🔵
-- [ ] Phase 4 - Graphical User Interface 🟢
+- [x] Phase 4 - Graphical User Interface 🟢
 - [ ] Phase 5 - End-to-End Encryption 🟢
 - [ ] Phase 6 - Multimedia Support 🟢
 
