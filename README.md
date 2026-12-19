@@ -60,6 +60,12 @@ Install project dependencies:
     python -m pip install -r requirements.txt
 
 
+### Feature Legend
+
+- 🟢 **Core Requirement** - Mandatory project functionality.
+- 🟣 **Nostalgia Extra** - Classic messenger-inspired functionality.
+- 🔵 **Technical Extra** - Additional technical functionality.
+
 ## Development Roadmap
 
 ## Phase 0 - Project Initialization
@@ -74,8 +80,8 @@ Establish a maintainable and modular foundation for the Port2K desktop messaging
 
 #### Visual Identity
 
-- Designed an original logo and application icon using Adobe Illustrator.
-- Established a retro Y2K visual direction inspired by early instant messaging applications.
+- Designed an original logo and application icon using Adobe Illustrator. 🟣
+- Established a retro Y2K visual direction inspired by early instant messaging applications. 🟣
 - Exported transparent PNG assets for future GUI integration.
 
 #### Development Environment
@@ -107,10 +113,10 @@ The server will manage connections and route messages, while clients will handle
 
 #### Version Control
 
-- Configured the GitHub repository.
+- Configured the GitHub repository. 🟢
 - Created a `.gitignore` file to exclude virtual environments, generated files, private keys, local user data and development artifacts.
 - Established an incremental development roadmap.
-- Created and pushed the initial project commit.
+- Created and pushed the initial project commit. 🟢
 
 ### Validation
 
@@ -135,12 +141,12 @@ Implement a functional multi-client networking architecture capable of accepting
 
 #### TCP Server
 
-- Implemented a centralized TCP server using Python sockets.
-- Introduced concurrent client handling using one thread per connection.
-- Assigned temporary UUID-based identifiers to connected clients.
-- Implemented a thread-safe client registry using synchronization locks.
-- Implemented connection handling, disconnection and resource cleanup.
-- Added server-side logging for connection events.
+- Implemented a centralized TCP server using Python sockets. 🟢
+- Introduced concurrent client handling using one thread per connection. 🟢
+- Assigned temporary UUID-based identifiers to connected clients. 🟢
+- Implemented a thread-safe client registry using synchronization locks. 🔵
+- Implemented connection handling, disconnection and resource cleanup. 🟢
+- Added server-side logging for connection events. 🔵
 
 #### Client Networking
 
@@ -153,14 +159,14 @@ Implement a functional multi-client networking architecture capable of accepting
 
 - Defined a shared JSON-based communication protocol.
 - Implemented UTF-8 message serialization and deserialization.
-- Introduced length-prefixed TCP message framing using a four-byte header.
-- Implemented fragmented message reconstruction.
+- Introduced length-prefixed TCP message framing using a four-byte header. 🔵
+- Implemented fragmented message reconstruction. 🔵
 - Added welcome, ping, pong, disconnect and error message types.
 
 #### Code Quality and Documentation
 
-- Established PEP 8 style and formatting conventions.
-- Added PEP 257 docstrings to modules, classes, methods and functions.
+- Established PEP 8 style and formatting conventions. 🟢
+- Added PEP 257 docstrings to modules, classes, methods and functions. 🟢
 - Introduced type annotations throughout the implementation.
 - Configured Ruff using pyproject.toml.
 - Created requirements-dev.txt for development dependencies.
@@ -190,7 +196,7 @@ Establish the graphical foundation of Port2K while maintaining a clear separatio
 
 #### Graphical Framework
 
-- Integrated PySide6 as the desktop GUI framework.
+- Integrated PySide6 as the desktop GUI framework. 🟢
 - Established a dedicated client/gui package.
 - Implemented an application controller responsible for window navigation.
 - Defined a reusable graphical theme using Qt Style Sheets (QSS).
@@ -198,33 +204,33 @@ Establish the graphical foundation of Port2K while maintaining a clear separatio
 
 #### Sign-In Window
 
-- Designed a retro-inspired sign-in interface.
+- Designed a retro-inspired sign-in interface. 🟣
 - Implemented username and password input fields.
-- Added Remember ID and Invisible Mode controls.
+- Added Remember ID and Invisible Mode controls. 🟣
 - Implemented local input validation.
 - Added navigation to account registration and buddy list preview.
 
 #### Registration Window
 
-- Implemented a dedicated account registration interface.
+- Implemented a dedicated account registration interface. 🟣
 - Added display name, username, email and password fields.
 - Implemented local validation and password confirmation.
 - Added navigation back to the sign-in window.
 
 #### Buddy List Prototype
 
-- Designed the main messenger window and user profile section.
-- Implemented a presence status selector with custom status indicators.
-- Added expandable contact groups and demonstration contacts.
-- Implemented contact filtering through a search field.
-- Created an activity toolbar for future messenger features.
+- Designed the main messenger window and user profile section. 🟣
+- Implemented a presence status selector with custom status indicators. 🟣
+- Added expandable contact groups and demonstration contacts. 🟣
+- Implemented contact filtering through a search field. 🟣
+- Created an activity toolbar for future messenger features. 🟣
 - Added messenger, contacts, actions and help menus.
 - Established placeholders for future messaging and contact operations.
 
 #### Visual Identity
 
-- Applied a custom green and cream color palette.
-- Established a consistent early-2000s-inspired visual language.
+- Applied a custom green and cream color palette. 🟣
+- Established a consistent early-2000s-inspired visual language. 🟣
 - Implemented an original interface inspired by classic desktop instant messengers.
 - Preserved Port2K's independent branding and graphical identity.
 
@@ -247,18 +253,18 @@ A functional desktop GUI prototype with sign-in, registration and buddy list win
 
 ### Implementation
 
-- Implemented persistent user account storage using SQLite.
-- Introduced permanent UUID-based account identifiers.
-- Implemented server-side registration and credential validation.
-- Integrated Argon2id password hashing with automatically generated salts.
-- Secured client-server communication using TLS and verified development certificates.
+- Implemented persistent user account storage using SQLite. 🔵
+- Introduced permanent UUID-based account identifiers. 🔵
+- Implemented server-side registration and credential validation. 🔵
+- Integrated Argon2id password hashing with automatically generated salts. 🔵
+- Secured client-server communication using TLS and verified development certificates. 🔵
 - Extended the JSON protocol with signup, login and logout requests.
-- Implemented connection-based authenticated sessions.
+- Implemented connection-based authenticated sessions. 🔵
 - Integrated the authentication system with the PySide6 graphical interface.
-- Implemented persistent Remember ID preferences using QSettings.
-- Added initial invisible sign-in support.
+- Implemented persistent Remember ID preferences using QSettings. 🟣
+- Added initial invisible sign-in support. 🟣
 - Displayed authenticated user profiles in the buddy list.
-- Introduced a dedicated network worker using QThread to maintain GUI responsiveness.
+- Introduced a dedicated network worker using QThread to maintain GUI responsiveness. 🔵
 - Added automated database, authentication and TLS tests.
 
 ### Security and Privacy
@@ -287,57 +293,57 @@ Extend the authenticated client-server architecture with persistent friendships,
 
 #### Session Management & Connection Monitoring
 
-- Implemented a thread-safe authenticated session registry.
-- Prevented simultaneous authentication of the same account.
-- Added heartbeat-based connection monitoring.
+- Implemented a thread-safe authenticated session registry. 🔵
+- Prevented simultaneous authentication of the same account. 🔵
+- Added heartbeat-based connection monitoring. 🔵
 - Implemented automatic detection of disconnected clients.
-- Added server-side idle connection timeouts.
-- Introduced login rate limiting.
+- Added server-side idle connection timeouts. 🔵
+- Introduced login rate limiting. 🔵
 
 #### Contact Management
 
-- Implemented persistent friendships using SQLite.
-- Added user search by unique Port2K ID.
-- Implemented outgoing and incoming friend requests.
-- Added friend request acceptance and rejection.
-- Integrated persistent friendships into the graphical buddy list.
-- Implemented contact removal, blocking and unblocking.
-- Prevented friendship requests between blocked accounts.
+- Implemented persistent friendships using SQLite. 🔵
+- Added user search by unique Port2K ID. 🟣
+- Implemented outgoing and incoming friend requests. 🟣
+- Added friend request acceptance and rejection. 🟣
+- Integrated persistent friendships into the graphical buddy list. 🟣
+- Implemented contact removal, blocking and unblocking. 🔵
+- Prevented friendship requests between blocked accounts. 🔵
 
 #### Presence Management
 
-- Implemented Available, Busy, Away and Invisible statuses.
-- Added automatic detection of offline contacts.
-- Implemented periodic contact presence synchronization.
-- Protected the presence information of invisible users.
-- Added customizable personal status messages.
+- Implemented Available, Busy, Away and Invisible statuses. 🟣
+- Added automatic detection of offline contacts. 🟣
+- Implemented periodic contact presence synchronization. 🔵
+- Protected the presence information of invisible users. 🔵
+- Added customizable personal status messages. 🟣
 
 #### Profile Management
 
-- Implemented editable display names.
-- Added custom profile pictures.
-- Implemented image validation, resizing and normalization.
-- Stored profile information persistently in SQLite.
-- Displayed contact avatars and presence indicators.
-- Added public contact profile viewing.
+- Implemented editable display names. 🟣
+- Added custom profile pictures. 🟣
+- Implemented image validation, resizing and normalization. 🔵
+- Stored profile information persistently in SQLite. 🔵
+- Displayed contact avatars and presence indicators. 🟣
+- Added public contact profile viewing. 🟣
 
 #### Graphical User Interface
 
-- Integrated contact search and friend request dialogs.
+- Integrated contact search and friend request dialogs. 🟣
 - Implemented dynamic buddy list updates.
-- Added profile editing and avatar selection.
-- Added contact context menus.
+- Added profile editing and avatar selection. 🟣
+- Added contact context menus. 🟣
 - Implemented a blocked contacts management dialog.
 - Maintained GUI responsiveness through a dedicated network worker.
 
 #### Security & Privacy
 
-- Enforced server-side authentication and authorization.
-- Used parameterized SQL queries.
-- Validated incoming request data.
-- Maintained TLS-protected client-server communication.
-- Implemented persistent contact privacy restrictions.
-- Protected private account information from other users.
+- Enforced server-side authentication and authorization. 🔵
+- Used parameterized SQL queries. 🔵
+- Validated incoming request data. 🔵
+- Maintained TLS-protected client-server communication. 🔵
+- Implemented persistent contact privacy restrictions. 🔵
+- Protected private account information from other users. 🔵
 
 ### Validation
 
