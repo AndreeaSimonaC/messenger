@@ -732,3 +732,57 @@ class MessengerClient:
         events = list(self._events)
         self._events.clear()
         return events
+
+    def send_message(
+        self, recipient_id: str, content: str,
+    ) -> dict[str, str]:
+        """Send a text message through the Port2K server.
+
+        Args:
+            recipient_id: Permanent recipient account identifier.
+            content: Text message to transmit.
+
+        Returns:
+            Message accepted for transmission by the server.
+
+        Raises:
+            RequestError: If the message is rejected.
+            ValueError: If returned message metadata is invalid.
+            OSError: If communication fails.
+        """
+        response = self._request({
+            "type": "send_message",
+            "recipient_id": recipient_id,
+            "content": content,
+        }, "message_success")
+
+        message = response.get("message")
+
+        if not isinstance(message, dict):
+            self._close()
+            raise ValueError("Invalid message response.")
+
+        result: dict[str, str] = {}
+
+        for field in (
+            "message_id", "sender_id", "recipient_id",
+            "timestamp", "content",
+        ):
+            value = message.get(field)
+
+            if not isinstance(value, str):
+                self._close()
+                raise ValueError("Invalid message metadata.")
+
+            result[field] = value
+
+        if (
+            self.user is None
+            or result["sender_id"] != self.user["user_id"]
+            or result["recipient_id"] != recipient_id
+            or result["content"] != content
+        ):
+            self._close()
+            raise ValueError("Unexpected message metadata.")
+
+        return result

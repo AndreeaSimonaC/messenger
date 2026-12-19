@@ -301,3 +301,27 @@ class ContactService:
             dict(user)
             for user in self._database.get_blocked_users(user_id)
         ]
+
+    def can_message(self, sender_id: str, recipient_id: str) -> bool:
+        """Check whether two accounts can exchange messages.
+
+        Args:
+            sender_id: Account requesting message transmission.
+            recipient_id: Intended recipient account.
+
+        Returns:
+            True if the accounts are accepted friends and unblocked.
+        """
+        if self._database.is_blocked_between(
+            sender_id, recipient_id,
+        ):
+            return False
+
+        friendship = self._database.get_friendship_between(
+            sender_id, recipient_id,
+        )
+
+        return (
+            friendship is not None
+            and friendship["status"] == "accepted"
+        )

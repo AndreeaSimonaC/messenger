@@ -160,6 +160,11 @@ class PhaseOneTests(unittest.TestCase):
                     ):
                         clients[0].add_contact(friend_id)
 
+                    with self.assertRaisesRegex(
+                        RequestError, "Not signed in",
+                    ):
+                        clients[0].send_message(friend_id, "Hello")
+
                     user = clients[0].login("andreea", password)
 
                     self.assertEqual(user["user_id"], user_id)
@@ -192,6 +197,80 @@ class PhaseOneTests(unittest.TestCase):
 
                     self.assertEqual(sessions.count(), 1)
                     self.assertIsNone(clients[1].user)
+
+                    clients[1].login("alex2000", password)
+
+                    with self.assertRaisesRegex(
+                        RequestError, "Contact unavailable",
+                    ):
+                        clients[0].send_message(friend_id, "Hello")
+
+                    clients[1].respond_friend_request(
+                        friendship_id, True,
+                    )
+
+                    sent = clients[0].send_message(
+                        friend_id, "Welcome back, stranger!",
+                    )
+
+                    self.assertEqual(sent["sender_id"], user_id)
+                    self.assertEqual(sent["recipient_id"], friend_id)
+
+                    self.assertEqual(
+                        sent["content"], "Welcome back, stranger!",
+                    )
+
+                    events = []
+
+                    for _ in range(100):
+                        events = clients[1].poll_events()
+
+                        if events:
+                            break
+
+                        threading.Event().wait(0.02)
+
+                    self.assertEqual(events, [{
+                        "type": "event",
+                        "event": "message_received",
+                        "data": sent,
+                    }])
+
+                    self.assertEqual(clients[2].poll_events(), [])
+
+                    with self.assertRaisesRegex(
+                        RequestError, "Message cannot be empty",
+                    ):
+                        clients[0].send_message(friend_id, "   ")
+
+                    with self.assertRaisesRegex(
+                        RequestError, "Message is too long",
+                    ):
+                        clients[0].send_message(friend_id, "a" * 4001)
+
+                    with self.assertRaisesRegex(
+                        RequestError, "You cannot message yourself",
+                    ):
+                        clients[0].send_message(user_id, "Hello")
+
+                    clients[1].logout()
+
+                    with self.assertRaisesRegex(
+                        RequestError, "Recipient unavailable",
+                    ):
+                        clients[0].send_message(friend_id, "Hello")
+
+                    clients[1].login("alex2000", password)
+
+                    clients[1].block_contact(user_id)
+
+                    with self.assertRaisesRegex(
+                        RequestError, "Contact unavailable",
+                    ):
+                        clients[0].send_message(friend_id, "Hello")
+
+                    clients[1].unblock_contact(user_id)
+                    clients[1].logout()
 
                     clients[0].logout()
                     self.assertIsNone(clients[0].user)

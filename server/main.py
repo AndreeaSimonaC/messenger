@@ -16,6 +16,7 @@ from server.client_registry import ClientRegistry
 from server.contacts import ContactError, ContactService
 from server.database import Database
 from server.login_limiter import LoginLimiter
+from server.messaging import MessagingError, route_message
 from server.session_registry import SessionRegistry
 from shared.protocol import receive_message, send_message
 from shared.tls import create_server_context
@@ -361,6 +362,17 @@ def handle_client(connection: socket.socket, address: tuple[str, int],
                     if event is None:
                         break
 
+                    if event.get("event") == "message_received":
+                        data = event.get("data")
+
+                        if (
+                            not session
+                            or not isinstance(data, dict)
+                            or data.get("recipient_id")
+                            != session.get("user_id")
+                        ):
+                            continue
+
                     send_message(connection, event)
 
                 remaining = deadline - monotonic()
@@ -393,7 +405,24 @@ def handle_client(connection: socket.socket, address: tuple[str, int],
                     response = {"type": "pong"}
                 else:
                     try:
-                        if message_type in (
+                        if message_type == "send_message":
+                            if not session:
+                                raise AuthenticationError(
+                                    "Not signed in.",
+                                )
+
+                            sent = route_message(
+                                session["user_id"],
+                                _read_text(message, "recipient_id"),
+                                _read_text(message, "content"),
+                                contacts, sessions, registry,
+                            )
+
+                            response = {
+                                "type": "message_success",
+                                "message": sent,
+                            }
+                        elif message_type in (
                             "search_user", "add_contact",
                             "get_friend_requests",
                             "respond_friend_request",
@@ -411,7 +440,11 @@ def handle_client(connection: socket.socket, address: tuple[str, int],
                                 message, auth, session, sessions,
                                 client_id, limiter,
                             )
-                    except (AuthenticationError, ContactError) as error:
+                    except (
+                        AuthenticationError,
+                        ContactError,
+                        MessagingError,
+                    ) as error:
                         response = {
                             "type": "error",
                             "message": str(error),
