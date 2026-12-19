@@ -2,6 +2,7 @@
 
 import socket
 from pathlib import Path
+from uuid import uuid4
 
 from shared.avatar import MAX_ENCODED_LENGTH
 from shared.protocol import receive_message, send_message
@@ -84,11 +85,7 @@ class MessengerClient:
             OSError: If socket communication fails.
             ValueError: If the received message is invalid.
         """
-        if self._socket is None:
-            raise ConnectionError("Not connected.")
-
-        send_message(self._socket, {"type": "ping"})
-        response = receive_message(self._socket)
+        response = self._request({"type": "ping"}, "pong")
         return response.get("type") == "pong"
 
     def _request(
@@ -112,12 +109,19 @@ class MessengerClient:
         if self._socket is None:
             raise ConnectionError("Not connected.")
 
+        request_id = str(uuid4())
+        request = {**message, "request_id": request_id}
+
         try:
-            send_message(self._socket, message)
+            send_message(self._socket, request)
             response = receive_message(self._socket)
         except (OSError, ValueError):
             self._close()
             raise
+
+        if response.get("request_id") != request_id:
+            self._close()
+            raise ValueError("Unexpected response ID.")
 
         if response.get("type") == "error":
             raise RequestError(str(response.get("message")))

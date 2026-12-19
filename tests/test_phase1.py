@@ -210,6 +210,35 @@ class PhaseOneTests(unittest.TestCase):
                 self.assertEqual(registry.count(), 0)
                 self.assertEqual(sessions.count(), 0)
 
+    def test_request_id_mismatch(self) -> None:
+        """Verify rejection of a mismatched response identifier."""
+        client = MessengerClient()
+        a, b = socket.socketpair()
+
+        with a, b, ThreadPoolExecutor(max_workers=1) as pool:
+            a.settimeout(2)
+            b.settimeout(2)
+            client._socket = a
+
+            future = pool.submit(client.ping)
+            request = receive_message(b)
+
+            self.assertEqual(request["type"], "ping")
+            self.assertIsInstance(request["request_id"], str)
+
+            send_message(b, {
+                "type": "pong",
+                "request_id": "incorrect",
+            })
+
+            with self.assertRaisesRegex(
+                ValueError, "Unexpected response ID",
+            ):
+                future.result(timeout=5)
+
+            self.assertIsNone(client.client_id)
+            self.assertIsNone(client._socket)
+
     def test_idle_connection(self) -> None:
         """Verify that inactive connections are closed and removed."""
         registry = ClientRegistry()
@@ -253,6 +282,28 @@ class PhaseOneTests(unittest.TestCase):
                     welcome = receive_message(client)
 
                     self.assertEqual(welcome["type"], "welcome")
+
+                    send_message(client, {
+                        "type": "ping",
+                        "request_id": "test-ping",
+                    })
+
+                    self.assertEqual(receive_message(client), {
+                        "type": "pong",
+                        "request_id": "test-ping",
+                    })
+
+                    send_message(client, {
+                        "type": "unsupported",
+                        "request_id": "test-error",
+                    })
+
+                    response = receive_message(client)
+
+                    self.assertEqual(response["type"], "error")
+                    self.assertEqual(
+                        response["request_id"], "test-error",
+                    )
 
                     worker.join(timeout=5)
 

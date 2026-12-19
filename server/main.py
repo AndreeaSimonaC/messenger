@@ -348,11 +348,18 @@ def handle_client(connection: socket.socket, address: tuple[str, int],
             while True:
                 message = receive_message(connection)
                 message_type = message.get("type")
+                request_id = message.get("request_id")
+
+                if "request_id" in message and (
+                    not isinstance(request_id, str)
+                    or not 1 <= len(request_id) <= 64
+                ):
+                    raise ValueError("Invalid request ID.")
 
                 if message_type == "disconnect":
                     break
                 if message_type == "ping":
-                    send_message(connection, {"type": "pong"})
+                    response = {"type": "pong"}
                 else:
                     try:
                         if message_type in (
@@ -385,7 +392,10 @@ def handle_client(connection: socket.socket, address: tuple[str, int],
                             "message": "Internal server error.",
                         }
 
-                    send_message(connection, response)
+                if request_id is not None:
+                    response["request_id"] = request_id
+
+                send_message(connection, response)
 
         except TimeoutError:
             LOGGER.info("Connection timed out: %s", client_id)
