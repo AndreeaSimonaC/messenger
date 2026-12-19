@@ -210,6 +210,51 @@ class PhaseOneTests(unittest.TestCase):
                 self.assertEqual(registry.count(), 0)
                 self.assertEqual(sessions.count(), 0)
 
+    def test_event_queue(self) -> None:
+        """Verify event ordering, isolation and connection cleanup."""
+        registry = ClientRegistry()
+        a, b = socket.socketpair()
+
+        with a, b:
+            first = registry.register(a)
+            second = registry.register(b)
+
+            self.assertTrue(
+                registry.queue_event(first, "test", {"value": 1})
+            )
+            self.assertTrue(
+                registry.queue_event(first, "test", {"value": 2})
+            )
+
+            self.assertIsNone(registry.next_event(second))
+
+            for value in (1, 2):
+                self.assertEqual(registry.next_event(first), {
+                    "type": "event",
+                    "event": "test",
+                    "data": {"value": value},
+                })
+
+            self.assertIsNone(registry.next_event(first))
+
+            for _ in range(64):
+                self.assertTrue(
+                    registry.queue_event(first, "test", {})
+                )
+
+            self.assertFalse(
+                registry.queue_event(first, "overflow", {})
+            )
+
+            registry.unregister(first)
+            registry.unregister(second)
+
+            self.assertIsNone(registry.next_event(first))
+            self.assertFalse(
+                registry.queue_event(first, "test", {})
+            )
+            self.assertEqual(registry.count(), 0)
+
     def test_request_id_mismatch(self) -> None:
         """Verify rejection of a mismatched response identifier."""
         client = MessengerClient()
@@ -282,6 +327,18 @@ class PhaseOneTests(unittest.TestCase):
                     welcome = receive_message(client)
 
                     self.assertEqual(welcome["type"], "welcome")
+
+                    self.assertTrue(registry.queue_event(
+                        welcome["client_id"],
+                        "test_event",
+                        {"text": "Hello!"},
+                    ))
+
+                    self.assertEqual(receive_message(client), {
+                        "type": "event",
+                        "event": "test_event",
+                        "data": {"text": "Hello!"},
+                    })
 
                     send_message(client, {
                         "type": "ping",

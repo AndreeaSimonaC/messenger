@@ -2,10 +2,12 @@
 
 import argparse
 import logging
+import select
 import socket
 import sqlite3
 import ssl
 import threading
+from time import monotonic
 
 from argon2.exceptions import HashingError
 
@@ -21,6 +23,8 @@ from shared.tls import create_server_context
 HOST = "127.0.0.1"
 PORT = 5050
 IDLE_TIMEOUT = 35.0
+EVENT_CHECK_INTERVAL = 0.1
+EVENT_BATCH_SIZE = 16
 LOGGER = logging.getLogger(__name__)
 
 
@@ -345,7 +349,34 @@ def handle_client(connection: socket.socket, address: tuple[str, int],
                 "client_id": client_id,
             })
 
+            deadline = monotonic() + idle_timeout
+
             while True:
+                if monotonic() >= deadline:
+                    raise TimeoutError("Client inactivity timeout.")
+
+                for _ in range(EVENT_BATCH_SIZE):
+                    event = registry.next_event(client_id)
+
+                    if event is None:
+                        break
+
+                    send_message(connection, event)
+
+                remaining = deadline - monotonic()
+
+                if remaining <= 0:
+                    raise TimeoutError("Client inactivity timeout.")
+
+                if not connection.pending():
+                    readable, _, _ = select.select(
+                        [connection], [], [],
+                        min(EVENT_CHECK_INTERVAL, remaining),
+                    )
+
+                    if not readable:
+                        continue
+
                 message = receive_message(connection)
                 message_type = message.get("type")
                 request_id = message.get("request_id")
@@ -396,6 +427,7 @@ def handle_client(connection: socket.socket, address: tuple[str, int],
                     response["request_id"] = request_id
 
                 send_message(connection, response)
+                deadline = monotonic() + idle_timeout
 
         except TimeoutError:
             LOGGER.info("Connection timed out: %s", client_id)
