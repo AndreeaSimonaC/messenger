@@ -8,6 +8,10 @@ from PySide6.QtWidgets import QApplication, QMessageBox
 from client.gui.add_contact_window import AddContactWindow
 from client.gui.blocked_contacts_dialog import BlockedContactsDialog
 from client.gui.buddy_list import BuddyListWindow
+from client.gui.conversation_window import (
+    ConversationWidget,
+    ConversationWindow,
+)
 from client.gui.friend_requests_window import FriendRequestsWindow
 from client.gui.login_window import LoginWindow
 from client.gui.network_worker import NetworkWorker
@@ -31,6 +35,7 @@ class ApplicationController(QObject):
     profile_requested = Signal(str, str)
     contact_operation_requested = Signal(str, str)
     blocked_contacts_requested = Signal()
+    send_message_requested = Signal(str, str)
 
     def __init__(self) -> None:
         """Initialize application windows and connect signals."""
@@ -43,6 +48,8 @@ class ApplicationController(QObject):
         self.blocked_dialog = BlockedContactsDialog(self.buddy_list)
         self._contact_pending = False
         self._profile: dict[str, str] | None = None
+        self._contacts: dict[str, dict[str, str]] = {}
+        self._conversations: dict[str, ConversationWindow] = {}
         self.add_contact = AddContactWindow(self.buddy_list)
         self.friend_requests = FriendRequestsWindow(self.buddy_list)
 
@@ -57,6 +64,9 @@ class ApplicationController(QObject):
         self.signup.signup_requested.connect(self.handle_signup)
 
         self.buddy_list.logout_requested.connect(self.handle_logout)
+        self.buddy_list.conversation_requested.connect(
+            self.open_conversation,
+        )
         self.buddy_list.profile_requested.connect(self.show_profile)
         self.buddy_list.contact_operation_requested.connect(
             self.handle_contact_operation,
@@ -102,6 +112,7 @@ class ApplicationController(QObject):
         self.login_requested.connect(self._worker.login)
         self.signup_requested.connect(self._worker.signup)
         self.logout_requested.connect(self._worker.logout)
+        self.send_message_requested.connect(self._worker.send_message)
 
         self.search_user_requested.connect(self._worker.search_user)
         self.add_contact_requested.connect(self._worker.add_contact)
@@ -149,6 +160,9 @@ class ApplicationController(QObject):
             self._status_message_success,
         )
         self._worker.failed.connect(self._request_failed)
+        self._worker.message_sent.connect(self._message_sent)
+        self._worker.message_failed.connect(self._message_failed)
+        self._worker.event_received.connect(self._receive_event)
         self._worker.connection_lost.connect(self._connection_lost)
 
         self._thread.finished.connect(self._worker.close)
@@ -166,6 +180,7 @@ class ApplicationController(QObject):
         self.friend_requests.reset()
         self.friend_requests.reject()
 
+        self._clear_conversations()
         self._profile = None
         self.edit_profile.set_busy(False)
         self.edit_profile.reject()
@@ -343,6 +358,7 @@ class ApplicationController(QObject):
             return
 
         self.buddy_list.setEnabled(False)
+        self._clear_conversations()
         self.logout_requested.emit()
 
     @Slot(str)
@@ -459,6 +475,16 @@ class ApplicationController(QObject):
         """
         if self._signed_in:
             self.buddy_list.set_friends(friends)
+            self._contacts = {
+                friend["user_id"]: friend.copy()
+                for friend in friends
+            }
+
+            for contact_id, window in self._conversations.items():
+                contact = self._contacts.get(contact_id)
+
+                if contact is not None:
+                    window.conversation.update_contact(contact)
 
     @Slot(str)
     def _status_success(self, status: str) -> None:
@@ -529,6 +555,9 @@ class ApplicationController(QObject):
 
         self._profile = user.copy()
         self.buddy_list.update_profile_display(user)
+
+        for window in self._conversations.values():
+            window.conversation.update_own_profile(user)
 
         self.edit_profile.set_busy(False)
         self.edit_profile.accept()
@@ -619,6 +648,121 @@ class ApplicationController(QObject):
         elif operation == "blocked_contacts":
             if self._signed_in:
                 self.blocked_dialog.show_error(message)
+
+    def _get_conversation(
+        self, contact_id: str,
+    ) -> ConversationWindow | None:
+        """Find or create a conversation for one contact.
+
+        Args:
+            contact_id: Permanent identifier of the contact.
+
+        Returns:
+            Conversation window or None when signed out.
+        """
+        if not self._signed_in or self._profile is None:
+            return None
+
+        if not self.buddy_list.isEnabled():
+            return None
+
+        window = self._conversations.get(contact_id)
+
+        if window is not None:
+            return window
+
+        contact = self._contacts.get(contact_id, {
+            "user_id": contact_id,
+            "username": contact_id,
+            "display_name": contact_id,
+            "status": "Offline",
+        })
+
+        conversation = ConversationWidget(self._profile, contact)
+        conversation.send_requested.connect(
+            self.send_message_requested.emit,
+        )
+
+        window = ConversationWindow(conversation, self.buddy_list)
+        self._conversations[contact_id] = window
+
+        return window
+
+    @Slot(str)
+    def open_conversation(self, contact_id: str) -> None:
+        """Open or restore a conversation window.
+
+        Args:
+            contact_id: Permanent identifier of the selected contact.
+        """
+        if contact_id not in self._contacts:
+            return
+
+        window = self._get_conversation(contact_id)
+
+        if window is not None:
+            if window.isMinimized():
+                window.showNormal()
+            else:
+                window.show()
+
+            window.raise_()
+            window.activateWindow()
+
+    @Slot(dict)
+    def _receive_event(self, event: dict) -> None:
+        """Display an incoming text message.
+
+        Args:
+            event: Validated asynchronous server event.
+        """
+        if event.get("event") != "message_received":
+            return
+
+        message = event.get("data")
+
+        if not isinstance(message, dict):
+            return
+
+        window = self._get_conversation(message["sender_id"])
+
+        if window is not None:
+            window.conversation.append_message(message)
+            window.show()
+
+    @Slot(dict)
+    def _message_sent(self, message: dict[str, str]) -> None:
+        """Display a message accepted by the server.
+
+        Args:
+            message: Validated outgoing message.
+        """
+        window = self._conversations.get(message["recipient_id"])
+
+        if self._signed_in and window is not None:
+            window.conversation.show_sent_message(message)
+
+    @Slot(str, str)
+    def _message_failed(self, recipient_id: str, error: str) -> None:
+        """Display a message transmission error.
+
+        Args:
+            recipient_id: Intended message recipient.
+            error: Error returned by the messaging service.
+        """
+        window = self._conversations.get(recipient_id)
+
+        if window is not None:
+            window.conversation.show_send_error(error)
+
+    def _clear_conversations(self) -> None:
+        """Close conversations and discard session-local messages."""
+        for window in self._conversations.values():
+            window.close()
+            window.deleteLater()
+
+        self._conversations.clear()
+        self._contacts.clear()
 
     @Slot()
     def shutdown(self) -> None:

@@ -2,10 +2,12 @@
 
 import argparse
 import logging
+import select
 import socket
 import sqlite3
 import ssl
 import threading
+from time import monotonic
 
 from argon2.exceptions import HashingError
 
@@ -14,6 +16,7 @@ from server.client_registry import ClientRegistry
 from server.contacts import ContactError, ContactService
 from server.database import Database
 from server.login_limiter import LoginLimiter
+from server.messaging import MessagingError, route_message
 from server.session_registry import SessionRegistry
 from shared.protocol import receive_message, send_message
 from shared.tls import create_server_context
@@ -21,6 +24,8 @@ from shared.tls import create_server_context
 HOST = "127.0.0.1"
 PORT = 5050
 IDLE_TIMEOUT = 35.0
+EVENT_CHECK_INTERVAL = 0.1
+EVENT_BATCH_SIZE = 16
 LOGGER = logging.getLogger(__name__)
 
 
@@ -345,17 +350,89 @@ def handle_client(connection: socket.socket, address: tuple[str, int],
                 "client_id": client_id,
             })
 
+            deadline = monotonic() + idle_timeout
+
             while True:
+                if monotonic() >= deadline:
+                    raise TimeoutError("Client inactivity timeout.")
+
+                for _ in range(EVENT_BATCH_SIZE):
+                    event = registry.next_event(client_id)
+
+                    if event is None:
+                        break
+
+                    if event.get("event") == "message_received":
+                        data = event.get("data")
+
+                        if (
+                            not session
+                            or not isinstance(data, dict)
+                            or data.get("recipient_id")
+                            != session.get("user_id")
+                        ):
+                            continue
+
+                    send_message(connection, event)
+
+                remaining = deadline - monotonic()
+
+                if remaining <= 0:
+                    raise TimeoutError("Client inactivity timeout.")
+
+                if not connection.pending():
+                    readable, _, _ = select.select(
+                        [connection], [], [],
+                        min(EVENT_CHECK_INTERVAL, remaining),
+                    )
+
+                    if not readable:
+                        continue
+
                 message = receive_message(connection)
                 message_type = message.get("type")
+                request_id = message.get("request_id")
+
+                if "request_id" in message and (
+                    not isinstance(request_id, str)
+                    or not 1 <= len(request_id) <= 64
+                ):
+                    raise ValueError("Invalid request ID.")
 
                 if message_type == "disconnect":
                     break
                 if message_type == "ping":
-                    send_message(connection, {"type": "pong"})
+                    response = {"type": "pong"}
                 else:
                     try:
-                        if message_type in (
+                        if message_type == "send_message":
+                            if not session:
+                                raise AuthenticationError(
+                                    "Not signed in.",
+                                )
+
+                            allowed_fields = {
+                                "type", "request_id",
+                                "recipient_id", "content",
+                            }
+
+                            if set(message) - allowed_fields:
+                                raise MessagingError(
+                                    "Unexpected message fields.",
+                                )
+
+                            sent = route_message(
+                                session["user_id"],
+                                _read_text(message, "recipient_id"),
+                                _read_text(message, "content"),
+                                contacts, sessions, registry,
+                            )
+
+                            response = {
+                                "type": "message_success",
+                                "message": sent,
+                            }
+                        elif message_type in (
                             "search_user", "add_contact",
                             "get_friend_requests",
                             "respond_friend_request",
@@ -373,7 +450,11 @@ def handle_client(connection: socket.socket, address: tuple[str, int],
                                 message, auth, session, sessions,
                                 client_id, limiter,
                             )
-                    except (AuthenticationError, ContactError) as error:
+                    except (
+                        AuthenticationError,
+                        ContactError,
+                        MessagingError,
+                    ) as error:
                         response = {
                             "type": "error",
                             "message": str(error),
@@ -385,7 +466,11 @@ def handle_client(connection: socket.socket, address: tuple[str, int],
                             "message": "Internal server error.",
                         }
 
-                    send_message(connection, response)
+                if request_id is not None:
+                    response["request_id"] = request_id
+
+                send_message(connection, response)
+                deadline = monotonic() + idle_timeout
 
         except TimeoutError:
             LOGGER.info("Connection timed out: %s", client_id)

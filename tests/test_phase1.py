@@ -110,6 +110,31 @@ class PhaseOneTests(unittest.TestCase):
                     self.assertEqual(registry.count(), 3)
                     self.assertTrue(all(c.ping() for c in clients))
 
+                    event_data = {"text": "TLS event"}
+
+                    self.assertTrue(registry.queue_event(
+                        ids[0], "test_event", event_data,
+                    ))
+
+                    events = []
+
+                    for _ in range(100):
+                        events = clients[0].poll_events()
+
+                        if events:
+                            break
+
+                        threading.Event().wait(0.02)
+
+                    self.assertEqual(events, [{
+                        "type": "event",
+                        "event": "test_event",
+                        "data": event_data,
+                    }])
+
+                    self.assertEqual(clients[1].poll_events(), [])
+                    self.assertTrue(clients[0].ping())
+
                     password = "Port2K_Test_Password_2000"
 
                     user_id = clients[0].signup(
@@ -134,6 +159,11 @@ class PhaseOneTests(unittest.TestCase):
                         RequestError, "Not signed in",
                     ):
                         clients[0].add_contact(friend_id)
+
+                    with self.assertRaisesRegex(
+                        RequestError, "Not signed in",
+                    ):
+                        clients[0].send_message(friend_id, "Hello")
 
                     user = clients[0].login("andreea", password)
 
@@ -167,6 +197,95 @@ class PhaseOneTests(unittest.TestCase):
 
                     self.assertEqual(sessions.count(), 1)
                     self.assertIsNone(clients[1].user)
+
+                    clients[1].login("alex2000", password)
+
+                    with self.assertRaisesRegex(
+                        RequestError, "Contact unavailable",
+                    ):
+                        clients[0].send_message(friend_id, "Hello")
+
+                    clients[1].respond_friend_request(
+                        friendship_id, True,
+                    )
+
+                    with self.assertRaisesRegex(
+                        RequestError, "Unexpected message fields",
+                    ):
+                        clients[0]._request({
+                            "type": "send_message",
+                            "recipient_id": friend_id,
+                            "sender_id": friend_id,
+                            "content": "Fake sender",
+                        }, "message_success")
+
+                    with self.assertRaisesRegex(
+                        RequestError, "Invalid recipient ID",
+                    ):
+                        clients[0].send_message("invalid", "Hello")
+
+                    sent = clients[0].send_message(
+                        friend_id, "Welcome back, stranger!",
+                    )
+
+                    self.assertEqual(sent["sender_id"], user_id)
+                    self.assertEqual(sent["recipient_id"], friend_id)
+
+                    self.assertEqual(
+                        sent["content"], "Welcome back, stranger!",
+                    )
+
+                    events = []
+
+                    for _ in range(100):
+                        events = clients[1].poll_events()
+
+                        if events:
+                            break
+
+                        threading.Event().wait(0.02)
+
+                    self.assertEqual(events, [{
+                        "type": "event",
+                        "event": "message_received",
+                        "data": sent,
+                    }])
+
+                    self.assertEqual(clients[2].poll_events(), [])
+
+                    with self.assertRaisesRegex(
+                        RequestError, "Message cannot be empty",
+                    ):
+                        clients[0].send_message(friend_id, "   ")
+
+                    with self.assertRaisesRegex(
+                        RequestError, "Message is too long",
+                    ):
+                        clients[0].send_message(friend_id, "a" * 4001)
+
+                    with self.assertRaisesRegex(
+                        RequestError, "You cannot message yourself",
+                    ):
+                        clients[0].send_message(user_id, "Hello")
+
+                    clients[1].logout()
+
+                    with self.assertRaisesRegex(
+                        RequestError, "Recipient unavailable",
+                    ):
+                        clients[0].send_message(friend_id, "Hello")
+
+                    clients[1].login("alex2000", password)
+
+                    clients[1].block_contact(user_id)
+
+                    with self.assertRaisesRegex(
+                        RequestError, "Contact unavailable",
+                    ):
+                        clients[0].send_message(friend_id, "Hello")
+
+                    clients[1].unblock_contact(user_id)
+                    clients[1].logout()
 
                     clients[0].logout()
                     self.assertIsNone(clients[0].user)
@@ -209,6 +328,137 @@ class PhaseOneTests(unittest.TestCase):
 
                 self.assertEqual(registry.count(), 0)
                 self.assertEqual(sessions.count(), 0)
+
+    def test_event_queue(self) -> None:
+        """Verify event ordering, isolation and connection cleanup."""
+        registry = ClientRegistry()
+        a, b = socket.socketpair()
+
+        with a, b:
+            first = registry.register(a)
+            second = registry.register(b)
+
+            self.assertTrue(
+                registry.queue_event(first, "test", {"value": 1})
+            )
+            self.assertTrue(
+                registry.queue_event(first, "test", {"value": 2})
+            )
+
+            self.assertIsNone(registry.next_event(second))
+
+            for value in (1, 2):
+                self.assertEqual(registry.next_event(first), {
+                    "type": "event",
+                    "event": "test",
+                    "data": {"value": value},
+                })
+
+            self.assertIsNone(registry.next_event(first))
+
+            for _ in range(64):
+                self.assertTrue(
+                    registry.queue_event(first, "test", {})
+                )
+
+            self.assertFalse(
+                registry.queue_event(first, "overflow", {})
+            )
+
+            registry.unregister(first)
+            registry.unregister(second)
+
+            self.assertIsNone(registry.next_event(first))
+            self.assertFalse(
+                registry.queue_event(first, "test", {})
+            )
+            self.assertEqual(registry.count(), 0)
+
+    def test_event_before_response(self) -> None:
+        """Verify event handling before a matching response."""
+        client = MessengerClient()
+        a, b = socket.socketpair()
+
+        with a, b, ThreadPoolExecutor(max_workers=1) as pool:
+            a.settimeout(2)
+            b.settimeout(2)
+            client._socket = a
+
+            future = pool.submit(client.ping)
+            request = receive_message(b)
+
+            event = {
+                "type": "event",
+                "event": "test_message",
+                "data": {"text": "Hello!"},
+            }
+
+            send_message(b, event)
+
+            send_message(b, {
+                "type": "pong",
+                "request_id": request["request_id"],
+            })
+
+            self.assertTrue(future.result(timeout=5))
+            self.assertEqual(client.poll_events(), [event])
+            self.assertEqual(client.poll_events(), [])
+
+            client._close()
+
+    def test_poll_events(self) -> None:
+        """Verify event reception without an active request."""
+        client = MessengerClient()
+        a, b = socket.socketpair()
+
+        with a, b:
+            a.settimeout(2)
+            b.settimeout(2)
+            client._socket = a
+
+            event = {
+                "type": "event",
+                "event": "test_notification",
+                "data": {"value": 123},
+            }
+
+            self.assertEqual(client.poll_events(), [])
+
+            send_message(b, event)
+
+            self.assertEqual(client.poll_events(), [event])
+            self.assertEqual(client.poll_events(), [])
+
+            client._close()
+
+    def test_request_id_mismatch(self) -> None:
+        """Verify rejection of a mismatched response identifier."""
+        client = MessengerClient()
+        a, b = socket.socketpair()
+
+        with a, b, ThreadPoolExecutor(max_workers=1) as pool:
+            a.settimeout(2)
+            b.settimeout(2)
+            client._socket = a
+
+            future = pool.submit(client.ping)
+            request = receive_message(b)
+
+            self.assertEqual(request["type"], "ping")
+            self.assertIsInstance(request["request_id"], str)
+
+            send_message(b, {
+                "type": "pong",
+                "request_id": "incorrect",
+            })
+
+            with self.assertRaisesRegex(
+                ValueError, "Unexpected response ID",
+            ):
+                future.result(timeout=5)
+
+            self.assertIsNone(client.client_id)
+            self.assertIsNone(client._socket)
 
     def test_idle_connection(self) -> None:
         """Verify that inactive connections are closed and removed."""
@@ -253,6 +503,40 @@ class PhaseOneTests(unittest.TestCase):
                     welcome = receive_message(client)
 
                     self.assertEqual(welcome["type"], "welcome")
+
+                    self.assertTrue(registry.queue_event(
+                        welcome["client_id"],
+                        "test_event",
+                        {"text": "Hello!"},
+                    ))
+
+                    self.assertEqual(receive_message(client), {
+                        "type": "event",
+                        "event": "test_event",
+                        "data": {"text": "Hello!"},
+                    })
+
+                    send_message(client, {
+                        "type": "ping",
+                        "request_id": "test-ping",
+                    })
+
+                    self.assertEqual(receive_message(client), {
+                        "type": "pong",
+                        "request_id": "test-ping",
+                    })
+
+                    send_message(client, {
+                        "type": "unsupported",
+                        "request_id": "test-error",
+                    })
+
+                    response = receive_message(client)
+
+                    self.assertEqual(response["type"], "error")
+                    self.assertEqual(
+                        response["request_id"], "test-error",
+                    )
 
                     worker.join(timeout=5)
 

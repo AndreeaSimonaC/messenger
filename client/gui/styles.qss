@@ -412,3 +412,151 @@ QMainWindow#buddyWindow QStatusBar {
     border-top: 1px solid #B7C4AF;
     font-size: 10px;
 }
+
+ConversationWindow,
+TabbedConversationWindow,
+ConversationWidget {
+    background-color: #F1EDDE;
+    color: #254E3B;
+}
+
+ConversationWidget QLabel {
+    background: transparent;
+    color: #254E3B;
+}
+
+ConversationWidget QTextEdit,
+ConversationWidget QPlainTextEdit {
+    background-color: #FFFFFF;
+    color: #26352D;
+    border: 1px solid #A8B69E;
+    border-radius: 0px;
+    padding: 5px;
+    font-family: "Tahoma", "Segoe UI";
+    font-size: 13px;
+    selection-background-color: #4B946B;
+    selection-color: #FFFFFF;
+}
+
+ConversationWidget QPlainTextEdit {
+    placeholder-text-color: #829287;
+}
+
+ConversationWidget QPlainTextEdit:focus {
+    border: 1px solid #498662;
+}
+
+ConversationWidget QPushButton {
+    background: qlineargradient(
+        x1: 0, y1: 0, x2: 0, y2: 1,
+        stop: 0 #FAF9F1,
+        stop: 1 #DCE7CE
+    );
+    color: #254E3B;
+    border: 1px solid #A8B69E;
+    border-radius: 3px;
+    padding: 5px 10px;
+    min-height: 20px;
+}
+
+ConversationWidget QPushButton:hover {
+    background-color: #E1EED3;
+    border-color: #72996C;
+}
+
+ConversationWidget QPushButton:pressed {
+    background-color: #C4D8B5;
+}
+
+ConversationWidget QPushButton:disabled {
+    color: #899583;
+    background-color: #E7E8DE;
+    border-color: #CAD1C1;
+}
+
+ConversationWidget QPushButton#primaryButton {
+    background: qlineargradient(
+        x1: 0, y1: 0, x2: 0, y2: 1,
+        stop: 0 #62A97C,
+        stop: 1 #347A52
+    );
+    color: white;
+    font-weight: bold;
+    border: 1px solid #356A4C;
+}
+
+TabbedConversationWindow QTabWidget::pane {
+    background-color: #F1EDDE;
+    border: 1px solid #A8B69E;
+}
+
+TabbedConversationWindow QStackedWidget {
+    background-color: #F1EDDE;
+}
+
+TabbedConversationWindow QTabBar {
+    background-color: #E6E9DA;
+}
+
+TabbedConversationWindow QTabBar::tab {
+    background: qlineargradient(
+        x1: 0, y1: 0, x2: 0, y2: 1,
+        stop: 0 #F1F4E8,
+        stop: 1 #CEDDC0
+    );
+    color: #365540;
+    border: 1px solid #A8B69E;
+    padding: 7px 12px;
+    min-width: 70px;
+    margin-right: 2px;
+}
+
+TabbedConversationWindow QTabBar::tab:selected {
+    background: qlineargradient(
+        x1: 0, y1: 0, x2: 0, y2: 1,
+        stop: 0 #69A681,
+        stop: 1 #3A7956
+    );
+    color: white;
+    font-weight: bold;
+}
+
+TabbedConversationWindow QTabBar::tab:hover:!selected {
+    background-color: #DCEACF;
+}
+
+ConversationWidget QStatusBar {
+    background-color: #E7E5D4;
+    color: #3A6950;
+    border-top: 1px solid #C4CCB8;
+    font-size: 11px;
+}
+/* Compact conversation header */
+
+QLabel#conversationPresence {
+    background: qlineargradient(
+        x1: 0, y1: 0, x2: 0, y2: 1,
+        stop: 0 #F5F7EB,
+        stop: 1 #D5E4C5
+    );
+    color: #315D40;
+    font-weight: bold;
+    border: 1px solid #A8B69E;
+    padding: 7px;
+}
+
+ConversationWidget QScrollBar:vertical {
+    background-color: #F0EDE1;
+    width: 12px;
+}
+
+ConversationWidget QScrollBar::handle:vertical {
+    background-color: #B5C9AE;
+    border: 1px solid #91A78B;
+    min-height: 24px;
+}
+
+ConversationWidget QScrollBar::add-line:vertical,
+ConversationWidget QScrollBar::sub-line:vertical {
+    height: 0px;
+}
