@@ -62,7 +62,7 @@ Install project dependencies:
 
 ## Development Roadmap
 
-## Phase 0 — Project Initialization
+## Phase 0 - Project Initialization
 
 **Status:** Completed
 
@@ -123,7 +123,7 @@ The server will manage connections and route messages, while clients will handle
 ### Result
 A structured, documented and version-controlled development environment, ready for the implementation of Phase 1.
 
-## Phase 1 — Client-Server Architecture
+## Phase 1 - Client-Server Architecture
 
 **Status:** Completed
 
@@ -178,7 +178,7 @@ Implement a functional multi-client networking architecture capable of accepting
 
 A functional, modular and documented client-server architecture supporting concurrent client connections, ready for graphical integration and real-time messaging.
 
-## Phase 1.1 — Graphical User Interface Prototype
+## Phase 1.1 - Graphical User Interface Prototype
 
 **Status:** Completed
 
@@ -241,7 +241,7 @@ Establish the graphical foundation of Port2K while maintaining a clear separatio
 A functional desktop GUI prototype with sign-in, registration and buddy list windows, ready for integration with persistent accounts and server-side authentication.
 
 
-## Phase 1.2 — Database & Authentication
+## Phase 1.2 - Database & Authentication
 
 **Status:** Completed
 
@@ -275,20 +275,116 @@ A functional desktop messaging client with persistent accounts, secure client-se
 Advanced session management, login throttling, connection monitoring and contact presence will be addressed in subsequent development stages.
 
 
+## Phase 1.3 - Contacts, Presence & Profile Management
+
+**Status:** Completed
+
+### Objective
+
+Extend the authenticated client-server architecture with persistent friendships, presence management, customizable user profiles and contact privacy controls.
+
+### Implementation
+
+#### Session Management & Connection Monitoring
+
+- Implemented a thread-safe authenticated session registry.
+- Prevented simultaneous authentication of the same account.
+- Added heartbeat-based connection monitoring.
+- Implemented automatic detection of disconnected clients.
+- Added server-side idle connection timeouts.
+- Introduced login rate limiting.
+
+#### Contact Management
+
+- Implemented persistent friendships using SQLite.
+- Added user search by unique Port2K ID.
+- Implemented outgoing and incoming friend requests.
+- Added friend request acceptance and rejection.
+- Integrated persistent friendships into the graphical buddy list.
+- Implemented contact removal, blocking and unblocking.
+- Prevented friendship requests between blocked accounts.
+
+#### Presence Management
+
+- Implemented Available, Busy, Away and Invisible statuses.
+- Added automatic detection of offline contacts.
+- Implemented periodic contact presence synchronization.
+- Protected the presence information of invisible users.
+- Added customizable personal status messages.
+
+#### Profile Management
+
+- Implemented editable display names.
+- Added custom profile pictures.
+- Implemented image validation, resizing and normalization.
+- Stored profile information persistently in SQLite.
+- Displayed contact avatars and presence indicators.
+- Added public contact profile viewing.
+
+#### Graphical User Interface
+
+- Integrated contact search and friend request dialogs.
+- Implemented dynamic buddy list updates.
+- Added profile editing and avatar selection.
+- Added contact context menus.
+- Implemented a blocked contacts management dialog.
+- Maintained GUI responsiveness through a dedicated network worker.
+
+#### Security & Privacy
+
+- Enforced server-side authentication and authorization.
+- Used parameterized SQL queries.
+- Validated incoming request data.
+- Maintained TLS-protected client-server communication.
+- Implemented persistent contact privacy restrictions.
+- Protected private account information from other users.
+
+### Validation
+
+- Automated database and networking tests.
+- Authentication and session lifecycle tests.
+- Friendship and presence synchronization tests.
+- Profile and avatar validation tests.
+- Contact removal and blocking tests.
+- Manual testing using multiple graphical clients.
+- PEP 8 and PEP 257 compliance checks using Ruff.
+
+### Current Limitations
+
+Presence and contact updates currently use periodic polling. Event-driven communication will be introduced in Phase 2.
+
+TLS protects client-server communication. End-to-end message encryption will be implemented in Phase 5.
+
+### Result
+
+A functional multi-client desktop application supporting persistent accounts, friendships, presence management, customizable profiles and contact privacy controls.
+
+The application is ready for real-time message transmission.
+
 ## Development Progress
 
-### Core Project Phases
-
-- [x] Phase 0 — Project Initialization
-- [x] Phase 1 — Client-Server Architecture
-- [x] Phase 1.1 — Graphical User Interface Prototype
-- [x] Phase 1.2 — Database & Authentication
-- [ ] Phase 1.3 — Sessions, Friends, Profiles & Presence
-- [ ] Phase 2 — Real-Time Text Messaging
-- [ ] Phase 3 — Persistent Message History
-- [ ] Phase 4 — Complete Graphical User Interface
-- [ ] Phase 5 — End-to-End Encryption
-- [ ] Phase 6 — Multimedia Support
+- [x] Phase 0 - Project Initialization
+- [x] Phase 1 - Client-Server Architecture
+  - [x] Phase 1.1 - Desktop GUI Prototype
+  - [x] Phase 1.2 - Database & Authentication
+  - [x] Phase 1.3 - Contacts, Presence & Profiles
+    - [x] 1.3.1 - Session Registry
+    - [x] 1.3.2 - Connection Monitoring
+    - [x] 1.3.3 - Friendship Database
+    - [x] 1.3.4 - Search & Add Contacts
+    - [x] 1.3.5 - Friend Requests
+    - [x] 1.3.6 - Buddy List
+    - [x] 1.3.7 - Contact Presence
+    - [x] 1.3.8 - Presence Management
+    - [x] 1.3.9 - Personal Status Messages
+    - [x] 1.3.10 - Profile & Avatar
+    - [x] 1.3.11 - Remove & Block Contacts
+    - [x] 1.3.12 - Final Testing & Documentation
+- [ ] Phase 2 - Real-Time Text Messaging
+- [ ] Phase 3 - Persistent Message History
+- [ ] Phase 4 - Graphical User Interface
+- [ ] Phase 5 - End-to-End Encryption
+- [ ] Phase 6 - Multimedia Support
 
 ### Optional Future Features
 
