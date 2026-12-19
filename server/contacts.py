@@ -325,3 +325,43 @@ class ContactService:
             friendship is not None
             and friendship["status"] == "accepted"
         )
+
+    def queue_pending_message(self, message: dict[str, str]) -> bool:
+        """Store a message awaiting recipient confirmation.
+
+        Args:
+            message: Validated outgoing message.
+
+        Returns:
+            True if the message was queued.
+        """
+        return self._database.queue_pending_message(message)
+
+    def get_pending_messages(
+        self, user_id: str,
+    ) -> list[dict[str, str]]:
+        """Retrieve messages awaiting delivery to an account.
+
+        Args:
+            user_id: Authenticated recipient identifier.
+
+        Returns:
+            Pending message records.
+        """
+        return self._database.get_pending_messages(user_id)
+
+    def acknowledge_message(
+        self, user_id: str, message_id: str,
+    ) -> bool:
+        """Confirm delivery of a pending message.
+
+        Args:
+            user_id: Authenticated recipient identifier.
+            message_id: Identifier of the received message.
+
+        Returns:
+            True if the pending message was removed.
+        """
+        return self._database.acknowledge_message(
+            user_id, message_id,
+        )

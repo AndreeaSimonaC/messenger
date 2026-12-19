@@ -268,14 +268,41 @@ class PhaseOneTests(unittest.TestCase):
                     ):
                         clients[0].send_message(user_id, "Hello")
 
+                    self.assertEqual(
+                        clients[1].get_pending_messages(), [sent],
+                    )
+
+                    clients[0].acknowledge_message(sent["message_id"])
+
+                    self.assertEqual(
+                        clients[1].get_pending_messages(), [sent],
+                    )
+
+                    clients[1].acknowledge_message(sent["message_id"])
+                    self.assertEqual(
+                        clients[1].get_pending_messages(), [],
+                    )
+
                     clients[1].logout()
 
-                    with self.assertRaisesRegex(
-                        RequestError, "Recipient unavailable",
-                    ):
-                        clients[0].send_message(friend_id, "Hello")
+                    offline_message = clients[0].send_message(
+                        friend_id, "Hello while offline!",
+                    )
 
                     clients[1].login("alex2000", password)
+
+                    self.assertEqual(
+                        clients[1].get_pending_messages(),
+                        [offline_message],
+                    )
+
+                    clients[1].acknowledge_message(
+                        offline_message["message_id"],
+                    )
+
+                    self.assertEqual(
+                        clients[1].get_pending_messages(), [],
+                    )
 
                     clients[1].block_contact(user_id)
 

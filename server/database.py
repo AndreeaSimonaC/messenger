@@ -107,6 +107,31 @@ class Database:
                 )
             """)
 
+            connection.execute("""
+                CREATE TABLE IF NOT EXISTS pending_messages (
+                    message_id TEXT PRIMARY KEY NOT NULL,
+                    friendship_id TEXT NOT NULL,
+                    sender_id TEXT NOT NULL,
+                    recipient_id TEXT NOT NULL,
+                    timestamp TEXT NOT NULL,
+                    content TEXT NOT NULL,
+                    FOREIGN KEY (friendship_id)
+                        REFERENCES friendships(friendship_id)
+                        ON DELETE CASCADE,
+                    FOREIGN KEY (sender_id)
+                        REFERENCES users(user_id) ON DELETE CASCADE,
+                    FOREIGN KEY (recipient_id)
+                        REFERENCES users(user_id) ON DELETE CASCADE,
+                    CHECK (sender_id != recipient_id)
+                )
+            """)
+
+            connection.execute("""
+                CREATE INDEX IF NOT EXISTS idx_pending_recipient
+                ON pending_messages (recipient_id, timestamp)
+            """)
+
+
     def create_user(
         self,
         username: str,
@@ -532,3 +557,89 @@ class Database:
                 """,
                 (user_id,),
             ).fetchall()
+
+    def queue_pending_message(self, message: dict[str, str]) -> bool:
+        """Store a message awaiting delivery to its recipient.
+
+        Args:
+            message: Validated message record.
+
+        Returns:
+            True if the message was queued, otherwise False.
+        """
+        sender_id = message["sender_id"]
+        recipient_id = message["recipient_id"]
+
+        with closing(self._connect()) as connection, connection:
+            cursor = connection.execute(
+                """
+                INSERT INTO pending_messages (
+                    message_id, friendship_id, sender_id,
+                    recipient_id, timestamp, content
+                )
+                SELECT ?, friendship_id, ?, ?, ?, ?
+                FROM friendships
+                WHERE status = 'accepted'
+                  AND (
+                      (sender_id = ? AND receiver_id = ?)
+                      OR (sender_id = ? AND receiver_id = ?)
+                  )
+                """,
+                (
+                    message["message_id"], sender_id, recipient_id,
+                    message["timestamp"], message["content"],
+                    sender_id, recipient_id,
+                    recipient_id, sender_id,
+                ),
+            )
+
+            return cursor.rowcount == 1
+
+    def get_pending_messages(
+        self, recipient_id: str,
+    ) -> list[dict[str, str]]:
+        """Retrieve messages awaiting delivery to an account.
+
+        Args:
+            recipient_id: Identifier of the receiving account.
+
+        Returns:
+            Up to 32 pending messages in chronological order.
+        """
+        with closing(self._connect()) as connection:
+            rows = connection.execute(
+                """
+                SELECT message_id, sender_id, recipient_id,
+                       timestamp, content
+                FROM pending_messages
+                WHERE recipient_id = ?
+                ORDER BY timestamp, message_id
+                LIMIT 32
+                """,
+                (recipient_id,),
+            ).fetchall()
+
+            return [dict(row) for row in rows]
+
+    def acknowledge_message(
+        self, recipient_id: str, message_id: str,
+    ) -> bool:
+        """Remove a pending message confirmed by its recipient.
+
+        Args:
+            recipient_id: Identifier of the receiving account.
+            message_id: Identifier of the confirmed message.
+
+        Returns:
+            True if the pending message was removed.
+        """
+        with closing(self._connect()) as connection, connection:
+            cursor = connection.execute(
+                """
+                DELETE FROM pending_messages
+                WHERE recipient_id = ? AND message_id = ?
+                """,
+                (recipient_id, message_id),
+            )
+
+            return cursor.rowcount == 1

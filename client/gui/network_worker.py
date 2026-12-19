@@ -57,6 +57,7 @@ class NetworkWorker(QObject):
         self._heartbeat = QTimer(self)
         self._heartbeat.setInterval(HEARTBEAT_INTERVAL)
         self._heartbeat.timeout.connect(self._check_connection)
+        self._heartbeat.timeout.connect(self.refresh_pending_messages)
 
         self._event_timer = QTimer(self)
         self._event_timer.setInterval(EVENT_INTERVAL)
@@ -86,6 +87,7 @@ class NetworkWorker(QObject):
         self._heartbeat.start()
         self._event_timer.start()
         self.login_succeeded.emit(user)
+        self.refresh_pending_messages()
         self.refresh_friend_requests()
         self.refresh_friends()
 
@@ -397,3 +399,43 @@ class NetworkWorker(QObject):
             return
 
         self.message_sent.emit(message)
+
+    @Slot()
+    def refresh_pending_messages(self) -> None:
+        """Retrieve messages awaiting delivery."""
+        if self._client.user is None:
+            return
+
+        try:
+            messages = self._client.get_pending_messages()
+        except RequestError as error:
+            self.failed.emit("history", str(error))
+            return
+        except (OSError, ValueError):
+            self._handle_connection_loss()
+            return
+
+        for message in messages:
+            self.event_received.emit({
+                "type": "event",
+                "event": "message_received",
+                "data": message,
+                "pending": True,
+            })
+
+    @Slot(str)
+    def acknowledge_message(self, message_id: str) -> None:
+        """Confirm successful local storage of a message.
+
+        Args:
+            message_id: Identifier of the received message.
+        """
+        if self._client.user is None:
+            return
+
+        try:
+            self._client.acknowledge_message(message_id)
+        except RequestError as error:
+            self.failed.emit("history", str(error))
+        except (OSError, ValueError):
+            self._handle_connection_loss()

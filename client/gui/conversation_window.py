@@ -53,6 +53,7 @@ class ConversationWidget(QWidget):
     """Display messages and profile information for one contact."""
 
     send_requested = Signal(str, str)
+    history_requested = Signal(str)
     title_changed = Signal(str)
 
     def __init__(
@@ -86,9 +87,15 @@ class ConversationWidget(QWidget):
         layout.setContentsMargins(6, 6, 6, 6)
         layout.setSpacing(4)
 
-        layout.addLayout(self._create_toolbar(
+        toolbar = self._create_toolbar(
             ("Webcam", "Voice", "Games", "Photos"),
-        ))
+        )
+
+        history_button = QPushButton("History")
+        history_button.clicked.connect(self._request_history)
+
+        toolbar.insertWidget(toolbar.count() - 1, history_button)
+        layout.addLayout(toolbar)
 
         self.presence = QLabel()
         self.presence.setObjectName("conversationPresence")
@@ -97,6 +104,14 @@ class ConversationWidget(QWidget):
 
         body = QHBoxLayout()
         conversation = QVBoxLayout()
+
+        old_messages = QPushButton("View old messages")
+        old_messages.setObjectName("linkButton")
+        old_messages.clicked.connect(self._request_history)
+
+        conversation.addWidget(
+            old_messages, 0, Qt.AlignmentFlag.AlignLeft,
+        )
 
         self.transcript = QTextEdit()
         self.transcript.setReadOnly(True)
@@ -237,7 +252,7 @@ class ConversationWidget(QWidget):
         self.setWindowTitle(name)
         self.title_changed.emit(name)
 
-        self.presence.setText(f"? {name}  |  {status}")
+        self.presence.setText(f"\u25cf {name}  |  {status}")
         self.contact_name.setText(name)
         self.contact_status.setText(status)
         self.status_message.setText(
@@ -260,6 +275,10 @@ class ConversationWidget(QWidget):
         self.own_avatar.setPixmap(
             avatar_pixmap(profile.get("avatar", ""), 72),
         )
+
+    def _request_history(self) -> None:
+        """Request the complete history for this contact."""
+        self.history_requested.emit(self.recipient_id)
 
     def _submit(self) -> None:
         """Validate and submit the current message draft."""
@@ -324,7 +343,7 @@ class ConversationWidget(QWidget):
 
         timestamp = datetime.fromisoformat(
             message["timestamp"],
-        ).astimezone().strftime("%H:%M")
+        ).astimezone().strftime("%d.%m.%Y %H:%M")
 
         header = QTextCharFormat()
         header.setForeground(
