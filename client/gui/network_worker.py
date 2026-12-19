@@ -5,6 +5,7 @@ from PySide6.QtCore import QObject, QTimer, Signal, Slot
 from client.network import MessengerClient, RequestError
 
 HEARTBEAT_INTERVAL = 10000
+EVENT_INTERVAL = 50
 
 
 class NetworkWorker(QObject):
@@ -26,6 +27,7 @@ class NetworkWorker(QObject):
         blocked_contacts_received: Emit the blocked contact list.
         failed: Emit the failed operation and its error message.
         connection_lost: Notify the GUI of a lost connection.
+        event_received: Emit an asynchronous server event.
     """
 
     login_succeeded = Signal(dict)
@@ -43,6 +45,7 @@ class NetworkWorker(QObject):
     blocked_contacts_received = Signal(list)
     failed = Signal(str, str)
     connection_lost = Signal()
+    event_received = Signal(dict)
 
     def __init__(self) -> None:
         """Initialize the worker and its network client."""
@@ -52,6 +55,10 @@ class NetworkWorker(QObject):
         self._heartbeat = QTimer(self)
         self._heartbeat.setInterval(HEARTBEAT_INTERVAL)
         self._heartbeat.timeout.connect(self._check_connection)
+
+        self._event_timer = QTimer(self)
+        self._event_timer.setInterval(EVENT_INTERVAL)
+        self._event_timer.timeout.connect(self._poll_events)
 
     @Slot(str, str, bool)
     def login(self, username: str, password: str, invisible: bool) -> None:
@@ -75,6 +82,7 @@ class NetworkWorker(QObject):
             return
 
         self._heartbeat.start()
+        self._event_timer.start()
         self.login_succeeded.emit(user)
         self.refresh_friend_requests()
         self.refresh_friends()
@@ -215,6 +223,7 @@ class NetworkWorker(QObject):
     def _handle_connection_loss(self) -> None:
         """Stop the heartbeat and report a lost connection."""
         self._heartbeat.stop()
+        self._event_timer.stop()
         self._client.disconnect()
         self.connection_lost.emit()
 
@@ -235,6 +244,7 @@ class NetworkWorker(QObject):
     def logout(self) -> None:
         """End the account session and disconnect from the server."""
         self._heartbeat.stop()
+        self._event_timer.stop()
 
         try:
             if self._client.user is not None:
@@ -250,6 +260,7 @@ class NetworkWorker(QObject):
     def close(self) -> None:
         """Release connection resources before the thread terminates."""
         self._heartbeat.stop()
+        self._event_timer.stop()
         self._client.disconnect()
 
     @Slot(str)
@@ -345,3 +356,19 @@ class NetworkWorker(QObject):
             return
 
         self.blocked_contacts_received.emit(contacts)
+
+    @Slot()
+    def _poll_events(self) -> None:
+        """Retrieve asynchronous server events and notify the GUI."""
+        if self._client.user is None:
+            self._event_timer.stop()
+            return
+
+        try:
+            events = self._client.poll_events()
+        except (OSError, ValueError):
+            self._handle_connection_loss()
+            return
+
+        for event in events:
+            self.event_received.emit(event)

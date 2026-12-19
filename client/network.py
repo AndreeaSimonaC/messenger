@@ -1,6 +1,9 @@
 """Manage secure client TCP communication independently of the UI."""
 
+import select
 import socket
+import ssl
+from collections import deque
 from pathlib import Path
 from uuid import uuid4
 
@@ -8,13 +11,16 @@ from shared.avatar import MAX_ENCODED_LENGTH
 from shared.protocol import receive_message, send_message
 from shared.tls import CERT_PATH, create_client_context
 
+MAX_PENDING_EVENTS = 256
+EVENT_READ_BATCH = 16
+
 
 class RequestError(ValueError):
     """Represent a request rejected by the server."""
 
 
 class MessengerClient:
-    """Manage a synchronous TLS connection to the Port2K server.
+    """Manage TLS requests and asynchronous server events.
 
     Attributes:
         client_id: Temporary client ID, or None if disconnected.
@@ -31,6 +37,7 @@ class MessengerClient:
         self._socket: socket.socket | None = None
         self.client_id: str | None = None
         self.user: dict[str, str] | None = None
+        self._events: deque[dict[str, object]] = deque()
 
     def connect(self, host: str = "127.0.0.1", port: int = 5050) -> str:
         """Connect to the server and receive a temporary client ID.
@@ -115,6 +122,10 @@ class MessengerClient:
         try:
             send_message(self._socket, request)
             response = receive_message(self._socket)
+
+            while response.get("type") == "event":
+                self._queue_event(response)
+                response = receive_message(self._socket)
         except (OSError, ValueError):
             self._close()
             raise
@@ -411,9 +422,11 @@ class MessengerClient:
         """End the account session without closing the connection."""
         self._request({"type": "logout"}, "logout_success")
         self.user = None
+        self._events.clear()
 
     def _close(self) -> None:
         """Close the socket and clear local connection data."""
+        self._events.clear()
         try:
             if self._socket is not None:
                 self._socket.close()
@@ -651,3 +664,71 @@ class MessengerClient:
             profiles.append(profile)
 
         return profiles
+
+    def _queue_event(self, message: dict[str, object]) -> None:
+        """Validate and store an incoming asynchronous event.
+
+        Args:
+            message: Event received from the server.
+
+        Raises:
+            ValueError: If the event is invalid or the queue is full.
+        """
+        event = message.get("event")
+        data = message.get("data")
+
+        if (
+            message.get("type") != "event"
+            or not isinstance(event, str)
+            or not event
+            or not isinstance(data, dict)
+            or "request_id" in message
+        ):
+            raise ValueError("Invalid server event.")
+
+        if len(self._events) >= MAX_PENDING_EVENTS:
+            raise ValueError("Incoming event queue is full.")
+
+        self._events.append(message)
+
+    def poll_events(self) -> list[dict[str, object]]:
+        """Collect queued events and any available server messages.
+
+        Call this method from the same thread as request operations.
+
+        Returns:
+            List of received asynchronous events.
+
+        Raises:
+            ConnectionError: If the client is disconnected.
+            ValueError: If an incoming event is invalid.
+            OSError: If socket communication fails.
+        """
+        if self._socket is None:
+            raise ConnectionError("Not connected.")
+
+        try:
+            for _ in range(EVENT_READ_BATCH):
+                pending = (
+                    isinstance(self._socket, ssl.SSLSocket)
+                    and self._socket.pending() > 0
+                )
+
+                if not pending:
+                    readable, _, _ = select.select(
+                        [self._socket], [], [], 0,
+                    )
+
+                    if not readable:
+                        break
+
+                message = receive_message(self._socket)
+                self._queue_event(message)
+
+        except (OSError, ValueError):
+            self._close()
+            raise
+
+        events = list(self._events)
+        self._events.clear()
+        return events

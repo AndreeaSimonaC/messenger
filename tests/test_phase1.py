@@ -110,6 +110,31 @@ class PhaseOneTests(unittest.TestCase):
                     self.assertEqual(registry.count(), 3)
                     self.assertTrue(all(c.ping() for c in clients))
 
+                    event_data = {"text": "TLS event"}
+
+                    self.assertTrue(registry.queue_event(
+                        ids[0], "test_event", event_data,
+                    ))
+
+                    events = []
+
+                    for _ in range(100):
+                        events = clients[0].poll_events()
+
+                        if events:
+                            break
+
+                        threading.Event().wait(0.02)
+
+                    self.assertEqual(events, [{
+                        "type": "event",
+                        "event": "test_event",
+                        "data": event_data,
+                    }])
+
+                    self.assertEqual(clients[1].poll_events(), [])
+                    self.assertTrue(clients[0].ping())
+
                     password = "Port2K_Test_Password_2000"
 
                     user_id = clients[0].signup(
@@ -254,6 +279,63 @@ class PhaseOneTests(unittest.TestCase):
                 registry.queue_event(first, "test", {})
             )
             self.assertEqual(registry.count(), 0)
+
+    def test_event_before_response(self) -> None:
+        """Verify event handling before a matching response."""
+        client = MessengerClient()
+        a, b = socket.socketpair()
+
+        with a, b, ThreadPoolExecutor(max_workers=1) as pool:
+            a.settimeout(2)
+            b.settimeout(2)
+            client._socket = a
+
+            future = pool.submit(client.ping)
+            request = receive_message(b)
+
+            event = {
+                "type": "event",
+                "event": "test_message",
+                "data": {"text": "Hello!"},
+            }
+
+            send_message(b, event)
+
+            send_message(b, {
+                "type": "pong",
+                "request_id": request["request_id"],
+            })
+
+            self.assertTrue(future.result(timeout=5))
+            self.assertEqual(client.poll_events(), [event])
+            self.assertEqual(client.poll_events(), [])
+
+            client._close()
+
+    def test_poll_events(self) -> None:
+        """Verify event reception without an active request."""
+        client = MessengerClient()
+        a, b = socket.socketpair()
+
+        with a, b:
+            a.settimeout(2)
+            b.settimeout(2)
+            client._socket = a
+
+            event = {
+                "type": "event",
+                "event": "test_notification",
+                "data": {"value": 123},
+            }
+
+            self.assertEqual(client.poll_events(), [])
+
+            send_message(b, event)
+
+            self.assertEqual(client.poll_events(), [event])
+            self.assertEqual(client.poll_events(), [])
+
+            client._close()
 
     def test_request_id_mismatch(self) -> None:
         """Verify rejection of a mismatched response identifier."""
