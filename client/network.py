@@ -784,3 +784,55 @@ class MessengerClient:
             raise ValueError("Unexpected message metadata.")
 
         return result
+
+    def get_pending_messages(self) -> list[dict[str, str]]:
+        """Retrieve messages awaiting delivery to this account.
+
+        Returns:
+            Validated pending message records.
+
+        Raises:
+            ValueError: If the server response is invalid.
+            ConnectionError: If no authenticated session exists.
+        """
+        if self.user is None:
+            raise ConnectionError("Not signed in.")
+
+        response = self._request(
+            {"type": "get_pending_messages"},
+            "pending_messages_success",
+        )
+
+        messages = response.get("messages")
+
+        if not isinstance(messages, list) or len(messages) > 32:
+            self._close()
+            raise ValueError("Invalid pending message list.")
+
+        records: list[dict[str, str]] = []
+
+        try:
+            for message in messages:
+                record = validate_message(message)
+
+                if record["recipient_id"] != self.user["user_id"]:
+                    raise ValueError("Unexpected message recipient.")
+
+                records.append(record)
+
+        except ValueError:
+            self._close()
+            raise
+
+        return records
+
+    def acknowledge_message(self, message_id: str) -> None:
+        """Confirm successful local storage of a received message.
+
+        Args:
+            message_id: Identifier of the received message.
+        """
+        self._request({
+            "type": "acknowledge_message",
+            "message_id": message_id,
+        }, "acknowledge_message_success")

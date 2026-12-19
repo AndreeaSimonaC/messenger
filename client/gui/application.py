@@ -13,11 +13,13 @@ from client.gui.conversation_window import (
     ConversationWindow,
 )
 from client.gui.friend_requests_window import FriendRequestsWindow
+from client.gui.history_window import HistoryWindow
 from client.gui.login_window import LoginWindow
 from client.gui.network_worker import NetworkWorker
 from client.gui.profile_dialog import ProfileDialog
 from client.gui.signup_window import SignupWindow
 from client.gui.theme import apply_theme
+from client.history import HistoryStore
 
 
 class ApplicationController(QObject):
@@ -36,6 +38,7 @@ class ApplicationController(QObject):
     contact_operation_requested = Signal(str, str)
     blocked_contacts_requested = Signal()
     send_message_requested = Signal(str, str)
+    acknowledge_message_requested = Signal(str)
 
     def __init__(self) -> None:
         """Initialize application windows and connect signals."""
@@ -48,6 +51,8 @@ class ApplicationController(QObject):
         self.blocked_dialog = BlockedContactsDialog(self.buddy_list)
         self._contact_pending = False
         self._profile: dict[str, str] | None = None
+        self._history: HistoryStore | None = None
+        self._history_window: HistoryWindow | None = None
         self._contacts: dict[str, dict[str, str]] = {}
         self._conversations: dict[str, ConversationWindow] = {}
         self.add_contact = AddContactWindow(self.buddy_list)
@@ -64,6 +69,7 @@ class ApplicationController(QObject):
         self.signup.signup_requested.connect(self.handle_signup)
 
         self.buddy_list.logout_requested.connect(self.handle_logout)
+        self.buddy_list.history_requested.connect(self.open_history)
         self.buddy_list.conversation_requested.connect(
             self.open_conversation,
         )
@@ -113,6 +119,9 @@ class ApplicationController(QObject):
         self.signup_requested.connect(self._worker.signup)
         self.logout_requested.connect(self._worker.logout)
         self.send_message_requested.connect(self._worker.send_message)
+        self.acknowledge_message_requested.connect(
+            self._worker.acknowledge_message,
+        )
 
         self.search_user_requested.connect(self._worker.search_user)
         self.add_contact_requested.connect(self._worker.add_contact)
@@ -182,6 +191,7 @@ class ApplicationController(QObject):
 
         self._clear_conversations()
         self._profile = None
+        self._history = None
         self.edit_profile.set_busy(False)
         self.edit_profile.reject()
 
@@ -391,11 +401,24 @@ class ApplicationController(QObject):
         self._signed_in = True
         self._profile = user.copy()
 
+        try:
+            self._history = HistoryStore(user["user_id"])
+        except (OSError, ValueError):
+            self._history = None
+
         self.login.set_busy(False)
         self.login.remember_username(user["username"])
 
         self.buddy_list.set_profile(user)
         self.show_buddy_list()
+
+        if self._history is None:
+            QMessageBox.warning(
+                self.buddy_list,
+                "Message History",
+                "Local message history could not be loaded. "
+                "Messaging remains available, but history is disabled.",
+            )
 
     @Slot(str)
     def _signup_success(self, username: str) -> None:
@@ -595,6 +618,10 @@ class ApplicationController(QObject):
             operation: Failed account operation.
             message: Error message to display.
         """
+        if operation == "history":
+            self.buddy_list.statusBar().showMessage(message, 5000)
+            return
+
         if operation == "login":
             self.login.set_busy(False)
             self.login.feedback.setText(message)
@@ -679,6 +706,12 @@ class ApplicationController(QObject):
         })
 
         conversation = ConversationWidget(self._profile, contact)
+
+        if self._history is not None:
+            for message in self._history.load_conversation(contact_id):
+                conversation.append_message(message)
+
+        conversation.history_requested.connect(self.open_history)
         conversation.send_requested.connect(
             self.send_message_requested.emit,
         )
@@ -701,6 +734,7 @@ class ApplicationController(QObject):
         window = self._get_conversation(contact_id)
 
         if window is not None:
+            self.buddy_list.update_unread(contact_id, clear=True)
             if window.isMinimized():
                 window.showNormal()
             else:
@@ -724,7 +758,31 @@ class ApplicationController(QObject):
         if not isinstance(message, dict):
             return
 
-        window = self._get_conversation(message["sender_id"])
+        saved = self._save_message(message)
+
+        if saved is not None:
+            self.acknowledge_message_requested.emit(
+                message["message_id"],
+            )
+
+        if saved is False:
+            return
+
+        if not self._signed_in or not self.buddy_list.isEnabled():
+            return
+
+        sender_id = message["sender_id"]
+        window = self._conversations.get(sender_id)
+
+        if event.get("pending") and saved is True:
+            if window is None or not window.isVisible():
+                if window is not None:
+                    window.conversation.append_message(message)
+
+                self.buddy_list.update_unread(sender_id)
+                return
+
+        window = self._get_conversation(sender_id)
 
         if window is not None:
             window.conversation.append_message(message)
@@ -737,6 +795,8 @@ class ApplicationController(QObject):
         Args:
             message: Validated outgoing message.
         """
+        self._save_message(message)
+
         window = self._conversations.get(message["recipient_id"])
 
         if self._signed_in and window is not None:
@@ -755,8 +815,72 @@ class ApplicationController(QObject):
         if window is not None:
             window.conversation.show_send_error(error)
 
+    def _save_message(
+        self, message: dict[str, str],
+    ) -> bool | None:
+        """Save a sent or received message to local history.
+
+        Args:
+            message: Validated message record.
+
+        Returns:
+            True if saved, False if already stored, None on failure.
+        """
+        if not self._signed_in or self._history is None:
+            return None
+
+        try:
+            saved = self._history.append(message)
+        except (OSError, ValueError):
+            self.buddy_list.statusBar().showMessage(
+                "Message history could not be saved.", 10000,
+            )
+            return None
+
+        if (
+            self._history_window is not None
+            and self._history_window.isVisible()
+        ):
+            self._history_window.refresh()
+
+        return saved
+
+    @Slot()
+    @Slot(str)
+    def open_history(self, contact_id: str = "") -> None:
+        """Open the authenticated account's message history.
+
+        Args:
+            contact_id: Optional conversation to select.
+        """
+        if not self._signed_in or self._profile is None:
+            return
+
+        if self._history is None:
+            QMessageBox.warning(
+                self.buddy_list,
+                "Message History",
+                "Local message history is unavailable.",
+            )
+            return
+
+        if self._history_window is None:
+            self._history_window = HistoryWindow(
+                self._history, self._profile, self.buddy_list,
+            )
+
+        self._history_window.refresh(self._contacts, contact_id)
+        self._history_window.showNormal()
+        self._history_window.raise_()
+        self._history_window.activateWindow()
+
     def _clear_conversations(self) -> None:
         """Close conversations and discard session-local messages."""
+        if self._history_window is not None:
+            self._history_window.close()
+            self._history_window.deleteLater()
+            self._history_window = None
+
         for window in self._conversations.values():
             window.close()
             window.deleteLater()

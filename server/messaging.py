@@ -24,7 +24,7 @@ def route_message(
     sessions: SessionRegistry,
     registry: ClientRegistry,
 ) -> dict[str, str]:
-    """Route a text message to an authenticated recipient.
+    """Route a text message to an online or offline recipient.
 
     Args:
         sender_id: Authenticated sender account identifier.
@@ -38,7 +38,7 @@ def route_message(
         Message metadata and content accepted for transmission.
 
     Raises:
-        MessagingError: If the message cannot be routed.
+        MessagingError: If the message cannot be accepted.
     """
     try:
         validate_identifier(sender_id, "sender ID")
@@ -53,11 +53,6 @@ def route_message(
     if not contacts.can_message(sender_id, recipient_id):
         raise MessagingError("Contact unavailable.")
 
-    recipient = sessions.get(recipient_id)
-
-    if recipient is None or recipient["status"] == "Invisible":
-        raise MessagingError("Recipient unavailable.")
-
     message = {
         "message_id": str(uuid4()),
         "sender_id": sender_id,
@@ -66,11 +61,14 @@ def route_message(
         "content": content,
     }
 
-    queued = registry.queue_event(
-        recipient["client_id"], "message_received", message,
-    )
-
-    if not queued:
+    if not contacts.queue_pending_message(message):
         raise MessagingError("Unable to queue message.")
+
+    recipient = sessions.get(recipient_id)
+
+    if recipient is not None:
+        registry.queue_event(
+            recipient["client_id"], "message_received", message,
+        )
 
     return message

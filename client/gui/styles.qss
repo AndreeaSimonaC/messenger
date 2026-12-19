@@ -560,3 +560,23 @@ ConversationWidget QScrollBar::add-line:vertical,
 ConversationWidget QScrollBar::sub-line:vertical {
     height: 0px;
 }
+/* Message history window */
+
+HistoryWindow {
+    background-color: #F1EDDE;
+    color: #254E3B;
+}
+
+HistoryWindow QPlainTextEdit {
+    background-color: #FFFFFF;
+    color: #26352D;
+    border: 1px solid #A8B69E;
+    padding: 6px;
+    font-family: "Tahoma", "Segoe UI";
+    font-size: 13px;
+}
+
+HistoryWindow QStatusBar {
+    background-color: #E7E5D4;
+    color: #3A6950;
+}

@@ -18,6 +18,7 @@ from server.database import Database
 from server.login_limiter import LoginLimiter
 from server.messaging import MessagingError, route_message
 from server.session_registry import SessionRegistry
+from shared.message_validation import validate_identifier
 from shared.protocol import receive_message, send_message
 from shared.tls import create_server_context
 
@@ -300,6 +301,24 @@ def _process_contact_request(
             "contacts": blocked,
         }
 
+    if message_type == "get_pending_messages":
+        return {
+            "type": "pending_messages_success",
+            "messages": contacts.get_pending_messages(user_id),
+        }
+
+    if message_type == "acknowledge_message":
+        message_id = _read_text(message, "message_id")
+
+        try:
+            validate_identifier(message_id, "message ID")
+        except ValueError as error:
+            raise ContactError(str(error)) from error
+
+        contacts.acknowledge_message(user_id, message_id)
+
+        return {"type": "acknowledge_message_success"}
+
     raise ContactError("Unsupported contact request.")
 
 
@@ -441,6 +460,8 @@ def handle_client(connection: socket.socket, address: tuple[str, int],
                             "block_contact",
                             "unblock_contact",
                             "get_blocked_contacts",
+                            "get_pending_messages",
+                            "acknowledge_message",
                         ):
                             response = _process_contact_request(
                                 message, contacts, session,

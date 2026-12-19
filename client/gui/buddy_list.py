@@ -126,12 +126,14 @@ class BuddyListWindow(QMainWindow):
     contact_operation_requested = Signal(str, str)
     blocked_contacts_requested = Signal()
     conversation_requested = Signal(str)
+    history_requested = Signal()
 
     def __init__(self) -> None:
         """Initialize the buddy list window."""
         super().__init__()
 
         self._friends: list[dict[str, str]] | None = None
+        self._unread_counts: dict[str, int] = {}
         self._authenticated = False
         self._confirmed_status = "Offline"
         self._status_pending = False
@@ -410,7 +412,9 @@ class BuddyListWindow(QMainWindow):
 
         message = friend.get("status_message", "")
 
-        text = f"{name}\n{details}"
+        unread = self._unread_counts.get(friend["user_id"], 0)
+        title = f"{name} ({unread} new)" if unread else name
+        text = f"{title}\n{details}"
 
         if message:
             text += f"\n{message}"
@@ -496,6 +500,7 @@ class BuddyListWindow(QMainWindow):
 
         actions = self.menuBar().addMenu("Actions")
         actions.addAction("Send Message", self._open_selected_contact)
+        actions.addAction("Message History", self.history_requested.emit)
         actions.addAction("Games", self._show_feature_notice)
         actions.addAction("Change Skin", self._show_feature_notice)
 
@@ -691,19 +696,23 @@ class BuddyListWindow(QMainWindow):
     def clear_friends(self) -> None:
         """Remove the current account's contacts."""
         self._friends = None
+        self._unread_counts.clear()
         self.contacts.clear()
         self.search.clear()
 
         group = self._add_group("Friends")
         group.setExpanded(True)
 
-    def set_friends(self, friends: list[dict[str, str]]) -> None:
+    def set_friends(
+        self, friends: list[dict[str, str]], force: bool = False,
+    ) -> None:
         """Display friends while preserving the contact tree state.
 
         Args:
             friends: Current accepted friends and presence statuses.
+            force: Whether to rebuild unchanged contact items.
         """
-        if self._friends == friends:
+        if not force and self._friends == friends:
             return
 
         current_item = self.contacts.currentItem()
@@ -991,3 +1000,29 @@ class BuddyListWindow(QMainWindow):
             self.contact_operation_requested.emit(
                 operation, friend["user_id"],
             )
+
+    def update_unread(
+        self, contact_id: str, clear: bool = False,
+    ) -> None:
+        """Update unread messages for a contact.
+
+        Args:
+            contact_id: Permanent identifier of the sender.
+            clear: Whether to remove the unread indicator.
+        """
+        if clear:
+            self._unread_counts.pop(contact_id, None)
+        else:
+            self._unread_counts[contact_id] = (
+                self._unread_counts.get(contact_id, 0) + 1
+            )
+
+        if self._friends is not None:
+            self.set_friends(self._friends, force=True)
+
+        total = sum(self._unread_counts.values())
+
+        if total:
+            self.statusBar().showMessage(f"{total} unread messages")
+        else:
+            self.statusBar().clearMessage()
