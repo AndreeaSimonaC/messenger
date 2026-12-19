@@ -186,7 +186,10 @@ class MessengerClient:
 
         profile: dict[str, str] = {}
 
-        for field in ("user_id", "username", "display_name", "status"):
+        for field in (
+            "user_id", "username", "display_name", "status",
+            "status_message",
+        ):
             value = user.get(field)
 
             if not isinstance(value, str):
@@ -371,6 +374,7 @@ class MessengerClient:
             for field in (
                 "friendship_id", "user_id",
                 "username", "display_name", "status",
+                "status_message",
             ):
                 value = friend.get(field)
 
@@ -452,3 +456,37 @@ class MessengerClient:
         self.user["status"] = updated_status
 
         return updated_status
+
+    def set_status_message(self, message: str) -> str:
+        """Update the authenticated account's personal status message.
+
+        Args:
+            message: Requested personal status message.
+
+        Returns:
+            Personal status message confirmed by the server.
+
+        Raises:
+            RequestError: If the server rejects the update.
+            ValueError: If the server response is invalid.
+            OSError: If communication fails.
+        """
+        response = self._request({
+            "type": "set_status_message",
+            "status_message": message,
+        }, "status_message_success")
+
+        updated = response.get("status_message")
+
+        if (
+            not isinstance(updated, str)
+            or updated != message.strip()
+            or len(updated) > 100
+            or self.user is None
+        ):
+            self._close()
+            raise ValueError("Invalid personal status message response.")
+
+        self.user["status_message"] = updated
+
+        return updated

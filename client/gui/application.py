@@ -25,6 +25,7 @@ class ApplicationController(QObject):
     friend_requests_requested = Signal()
     friend_response_requested = Signal(str, bool)
     status_requested = Signal(str)
+    status_message_requested = Signal(str)
 
     def __init__(self) -> None:
         """Initialize application windows and connect signals."""
@@ -52,6 +53,9 @@ class ApplicationController(QObject):
             self.show_friend_requests,
         )
         self.buddy_list.status_change_requested.connect(self.handle_status)
+        self.buddy_list.status_message_requested.connect(
+            self.handle_status_message,
+        )
 
         self.add_contact.search_requested.connect(
             self.search_user_requested.emit,
@@ -84,6 +88,9 @@ class ApplicationController(QObject):
             self._worker.respond_friend_request,
         )
         self.status_requested.connect(self._worker.set_status)
+        self.status_message_requested.connect(
+            self._worker.set_status_message,
+        )
 
         self._worker.login_succeeded.connect(self._login_success)
         self._worker.signup_succeeded.connect(self._signup_success)
@@ -100,6 +107,9 @@ class ApplicationController(QObject):
         )
         self._worker.friends_received.connect(self._update_friends)
         self._worker.status_succeeded.connect(self._status_success)
+        self._worker.status_message_succeeded.connect(
+            self._status_message_success,
+        )
         self._worker.failed.connect(self._request_failed)
         self._worker.connection_lost.connect(self._connection_lost)
 
@@ -228,6 +238,16 @@ class ApplicationController(QObject):
         if self._signed_in:
             self.status_requested.emit(status)
 
+    @Slot(str)
+    def handle_status_message(self, message: str) -> None:
+        """Forward a personal status message to the network worker.
+
+        Args:
+            message: Requested personal status message.
+        """
+        if self._signed_in:
+            self.status_message_requested.emit(message)
+
     @Slot(dict)
     def _login_success(self, user: dict[str, str]) -> None:
         """Display the authenticated user's buddy list.
@@ -332,6 +352,16 @@ class ApplicationController(QObject):
         if self._signed_in:
             self.buddy_list.set_confirmed_status(status)
 
+    @Slot(str)
+    def _status_message_success(self, message: str) -> None:
+        """Display the personal message confirmed by the server.
+
+        Args:
+            message: Confirmed personal status message.
+        """
+        if self._signed_in:
+            self.buddy_list.set_confirmed_message(message)
+
     @Slot()
     def _logout_success(self) -> None:
         """Return to the login window after signing out."""
@@ -391,6 +421,10 @@ class ApplicationController(QObject):
         elif operation == "set_status":
             if self._signed_in:
                 self.buddy_list.show_status_error(message)
+
+        elif operation == "set_status_message":
+            if self._signed_in:
+                self.buddy_list.show_status_message_error(message)
 
     @Slot()
     def shutdown(self) -> None:

@@ -20,6 +20,7 @@ class NetworkWorker(QObject):
         friend_request_responded: Confirm a friend request response.
         friends_received: Emit the current friend list.
         status_succeeded: Emit the confirmed presence status.
+        status_message_succeeded: Emit the confirmed message.
         failed: Emit the failed operation and its error message.
         connection_lost: Notify the GUI of a lost connection.
     """
@@ -33,6 +34,7 @@ class NetworkWorker(QObject):
     friend_request_responded = Signal(str, bool)
     friends_received = Signal(list)
     status_succeeded = Signal(str)
+    status_message_succeeded = Signal(str)
     failed = Signal(str, str)
     connection_lost = Signal()
 
@@ -243,3 +245,21 @@ class NetworkWorker(QObject):
         """Release connection resources before the thread terminates."""
         self._heartbeat.stop()
         self._client.disconnect()
+
+    @Slot(str)
+    def set_status_message(self, message: str) -> None:
+        """Update the authenticated user's personal status message.
+
+        Args:
+            message: Requested personal status message.
+        """
+        try:
+            confirmed = self._client.set_status_message(message)
+        except RequestError as error:
+            self.failed.emit("set_status_message", str(error))
+            return
+        except (OSError, ValueError):
+            self._handle_connection_loss()
+            return
+
+        self.status_message_succeeded.emit(confirmed)

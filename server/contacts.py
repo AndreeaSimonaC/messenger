@@ -199,12 +199,17 @@ class ContactService:
         Returns:
             Public friend profiles containing presence information.
         """
-        friends = self.get_friends(user_id)
+        friends = [
+            dict(friend) for friend in self._database.get_friends(user_id)
+        ]
 
         for friend in friends:
             friend["status"] = self._get_public_status(
                 friend["user_id"],
             )
+
+            if friend["status"] == "Offline":
+                friend["status_message"] = ""
 
         return friends
 

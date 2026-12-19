@@ -174,3 +174,48 @@ class AuthService:
             "username": user["username"],
             "display_name": user["display_name"],
         }
+
+    def get_status_message(self, user_id: str) -> str:
+        """Retrieve an account's saved personal status message.
+
+        Args:
+            user_id: Permanent identifier of the account.
+
+        Returns:
+            Saved personal status message.
+
+        Raises:
+            AuthenticationError: If the account does not exist.
+        """
+        user = self._database.get_user_by_id(user_id)
+
+        if user is None:
+            raise AuthenticationError("Account not found.")
+
+        return user["status_message"]
+
+    def set_status_message(self, user_id: str, message: str) -> str:
+        """Validate and save an account's personal status message.
+
+        Args:
+            user_id: Permanent identifier of the account.
+            message: Requested personal status message.
+
+        Returns:
+            Saved personal status message.
+
+        Raises:
+            AuthenticationError: If the update is invalid or fails.
+        """
+        if len(message) > 100 or any(
+            ord(char) < 32 or 127 <= ord(char) <= 159
+            for char in message
+        ):
+            raise AuthenticationError("Invalid personal status message.")
+
+        message = message.strip()
+
+        if not self._database.update_status_message(user_id, message):
+            raise AuthenticationError("Account not found.")
+
+        return message

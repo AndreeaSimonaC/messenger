@@ -1,5 +1,7 @@
 """Provide the Port2K buddy list and presence controls."""
 
+from html import escape
+
 from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import (
@@ -77,12 +79,14 @@ class BuddyListWindow(QMainWindow):
         add_contact_requested: Request the contact search dialog.
         friend_requests_requested: Request incoming friend requests.
         status_change_requested: Request a presence status update.
+        status_message_requested: Request a personal message update.
     """
 
     logout_requested = Signal()
     add_contact_requested = Signal()
     friend_requests_requested = Signal()
     status_change_requested = Signal(str)
+    status_message_requested = Signal(str)
 
     def __init__(self) -> None:
         """Initialize the buddy list window."""
@@ -92,6 +96,8 @@ class BuddyListWindow(QMainWindow):
         self._authenticated = False
         self._confirmed_status = "Offline"
         self._status_pending = False
+        self._confirmed_message = ""
+        self._message_pending = False
 
         self.setObjectName("buddyWindow")
         self.setWindowTitle("Port2K Messenger - Preview")
@@ -200,6 +206,10 @@ class BuddyListWindow(QMainWindow):
             "Share a status message..."
         )
         self.status_message.setMaxLength(100)
+        self.status_message.setToolTip("Press Enter to save your message.")
+        self.status_message.returnPressed.connect(
+            self._submit_status_message,
+        )
 
         profile.addWidget(self.display_name)
         profile.addWidget(self.status)
@@ -355,10 +365,17 @@ class BuddyListWindow(QMainWindow):
         if name.casefold() != username.casefold():
             details = f"{username} - {status}"
 
-        item = QTreeWidgetItem(group, [f"{name}\n{details}"])
+        message = friend.get("status_message", "")
+
+        text = f"{name}\n{details}"
+
+        if message:
+            text += f"\n{message}"
+
+        item = QTreeWidgetItem(group, [text])
 
         item.setIcon(0, create_status_icon(status))
-        item.setSizeHint(0, QSize(0, 42))
+        item.setSizeHint(0, QSize(0, 60 if message else 42))
 
         item.setData(0, NAME_ROLE, name)
         item.setData(0, USERNAME_ROLE, username)
@@ -366,9 +383,15 @@ class BuddyListWindow(QMainWindow):
         item.setData(0, FRIENDSHIP_ID_ROLE, friend["friendship_id"])
         item.setData(0, STATUS_ROLE, status)
 
-        item.setToolTip(
-            0, f"Port2K ID: {username}\nStatus: {status}",
+        tooltip = (
+            f"Port2K ID: {escape(username)}<br>"
+            f"Status: {escape(status)}"
         )
+
+        if message:
+            tooltip += f"<br>{escape(message)}"
+
+        item.setToolTip(0, tooltip)
 
         if status == "Offline":
             item.setForeground(0, QColor("#999999"))
@@ -563,8 +586,11 @@ class BuddyListWindow(QMainWindow):
         self._configure_status(self._confirmed_status)
         self.status.setEnabled(True)
 
-        self.status_message.clear()
-        self.status_message.setEnabled(False)
+        self._confirmed_message = user.get("status_message", "")
+        self._message_pending = False
+
+        self.status_message.setText(self._confirmed_message)
+        self.status_message.setEnabled(True)
 
         self.clear_friends()
         self.set_request_count(0)
@@ -585,6 +611,9 @@ class BuddyListWindow(QMainWindow):
 
         self._configure_status("Offline")
         self.status.setEnabled(True)
+
+        self._confirmed_message = ""
+        self._message_pending = False
 
         self.status_message.clear()
         self.status_message.setEnabled(True)
@@ -700,7 +729,57 @@ class BuddyListWindow(QMainWindow):
 
         self._configure_status("Offline")
         self.status.setEnabled(False)
+        self._confirmed_message = ""
+        self._message_pending = False
+
         self.status_message.clear()
         self.status_message.setEnabled(False)
 
         self.statusBar().showMessage("Not connected")
+
+    def _submit_status_message(self) -> None:
+        """Submit the edited personal status message."""
+        if self._message_pending:
+            return
+
+        message = self.status_message.text().strip()
+
+        if not self._authenticated:
+            self.statusBar().showMessage("Preview message updated.")
+            return
+
+        if message == self._confirmed_message:
+            self.status_message.setText(message)
+            return
+
+        self._message_pending = True
+        self.status_message.setEnabled(False)
+
+        self.statusBar().showMessage("Saving status message...")
+        self.status_message_requested.emit(message)
+
+    def set_confirmed_message(self, message: str) -> None:
+        """Display the personal message confirmed by the server.
+
+        Args:
+            message: Confirmed personal status message.
+        """
+        self._confirmed_message = message
+        self._message_pending = False
+
+        self.status_message.setText(message)
+        self.status_message.setEnabled(self._authenticated)
+
+        self.statusBar().showMessage("Status message saved.", 3000)
+
+    def show_status_message_error(self, message: str) -> None:
+        """Restore the previous message after a rejected request.
+
+        Args:
+            message: Error returned by the server.
+        """
+        self._message_pending = False
+        self.status_message.setText(self._confirmed_message)
+        self.status_message.setEnabled(self._authenticated)
+
+        self.statusBar().showMessage(message)
