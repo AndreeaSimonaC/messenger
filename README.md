@@ -8,42 +8,31 @@
 </h3>
 
 <p align="center">
-  The internet grew up. We didn't have to.
+  Good times never go offline.
 </p>
 
 ---
 
 # Port2K
 
-Port2K is a nostalgic desktop instant messaging application inspired by the internet culture of the early 2000s. The project aims to combine the personality of classic instant messengers with modern software architecture, privacy, and secure communication.
-
-## About
+Port2K is a nostalgic desktop instant messaging application inspired by the internet culture of the early 2000s. The project aims to combine the personality of classic instant messengers with modern software architecture, privacy, and secure communication.  
 
 Port2K is developed as a university Python project using a client-server architecture. The application is designed to support real-time communication, persistent conversation history, a retro graphical interface, end-to-end encryption, and multimedia messaging.
 
 ## Technology Stack
 
-### Currently Implemented
-
-- Python 3.11
-- TCP sockets
-- Multithreading
-- JSON
-- PySide6
-- Qt Style Sheets (QSS)
-- SQLite
-- Argon2id (argon2-cffi)
-- TLS (ssl)
-- Cryptography
-- unittest
-- Ruff
-- Git and GitHub
+- **Language:** Python 3.11
+- **Networking:** TCP sockets, Multithreading, JSON
+- **GUI:** PySide6, Qt Style Sheets (QSS)
+- **Storage:** SQLite, JSON Lines (JSONL)
+- **Security:** Argon2id, TLS (ssl), Cryptography
+- **Testing & Code Quality:** unittest, Ruff
+- **Version Control:** Git, GitHub
 
 ### Planned
 
 - End-to-end encryption
-- Pillow for image processing
-- Multimedia messaging
+- Multimedia messaging and image processing (Pillow)
 
 ## Development Setup
 
@@ -59,7 +48,6 @@ Install project dependencies:
 
     python -m pip install -r requirements.txt
 
-
 ### Feature Legend
 
 - 🟢 **Core Requirement** - Mandatory project functionality.
@@ -71,10 +59,6 @@ Install project dependencies:
 ## Phase 0 - Project Initialization
 
 **Status:** Completed
-
-### Objective
-
-Establish a maintainable and modular foundation for the Port2K desktop messaging application before implementing its core functionality.
 
 ### Implementation
 
@@ -126,16 +110,9 @@ The server will manage connections and route messages, while clients will handle
 🔵 Verified that the virtual environment was excluded from Git.  
 🟢 Successfully committed and pushed the initial project structure to GitHub.  
 
-### Result
-A structured, documented and version-controlled development environment, ready for the implementation of Phase 1.
-
 ## Phase 1 - Client-Server Architecture
 
 **Status:** Completed
-
-### Objective
-
-Implement a functional multi-client networking architecture capable of accepting simultaneous connections, assigning unique client identifiers and managing the connection lifecycle.
 
 ### Implementation
 
@@ -180,17 +157,10 @@ Implement a functional multi-client networking architecture capable of accepting
 🔵 Verified connection registry cleanup.  
 🔵 Successfully passed automated networking tests and Ruff checks.  
 
-### Result
-
-A functional, modular and documented client-server architecture supporting concurrent client connections, ready for graphical integration and real-time messaging.
 
 ## Phase 1.1 - Graphical User Interface Prototype
 
 **Status:** Completed
-
-### Objective
-
-Establish the graphical foundation of Port2K while maintaining a clear separation between the user interface, networking and server-side functionality.
 
 ### Implementation
 
@@ -242,11 +212,6 @@ Establish the graphical foundation of Port2K while maintaining a clear separatio
 🟣 Tested theme application and branding asset integration.  
 🔵 Verified that the GUI prototype passed Ruff checks.  
 
-### Result
-
-A functional desktop GUI prototype with sign-in, registration and buddy list windows, ready for integration with persistent accounts and server-side authentication.
-
-
 ## Phase 1.2 - Database & Authentication
 
 **Status:** Completed
@@ -274,20 +239,10 @@ A functional desktop GUI prototype with sign-in, registration and buddy list win
 🔵 Network requests use parameterized SQL operations through the server.  
 🔵 Passwords are not retained by the Remember ID feature.  
 
-### Result
-
-A functional desktop messaging client with persistent accounts, secure client-server communication, graphical registration, authentication and sign-out functionality.
-
-Advanced session management, login throttling, connection monitoring and contact presence will be addressed in subsequent development stages.
-
 
 ## Phase 1.3 - Contacts, Presence & Profile Management
 
 **Status:** Completed
-
-### Objective
-
-Extend the authenticated client-server architecture with persistent friendships, presence management, customizable user profiles and contact privacy controls.
 
 ### Implementation
 
@@ -355,27 +310,9 @@ Extend the authenticated client-server architecture with persistent friendships,
 🔵 Manual testing using multiple graphical clients.  
 🟢 PEP 8 and PEP 257 compliance checks using Ruff.  
 
-### Current Limitations
-
-Presence and contact updates currently use periodic polling. Event-driven communication will be introduced in Phase 2.
-
-TLS protects client-server communication. End-to-end message encryption will be implemented in Phase 5.
-
-### Result
-
-A functional multi-client desktop application supporting persistent accounts, friendships, presence management, customizable profiles and contact privacy controls.
-
-The application is ready for real-time message transmission.
-
 ## Phase 2 - Real-Time Text Messaging
 
 **Status:** Completed
-
-### Objective
-
-Enable authenticated clients to exchange text messages in real time
-through the central server and interact through graphical conversation
-windows.
 
 ### Implementation
 
@@ -425,22 +362,59 @@ windows.
 🔵 Verified real-time message transmission and reception.  
 🟢 PEP 8 and PEP 257 compliance checks using Ruff.  
 
-### Current Limitations
+## Phase 3 - Persistent Message History
 
-Conversation messages are currently stored in memory during the active
-session. Persistent message history will be implemented in Phase 3.
+**Status:** Completed
 
-TLS protects message transmission between clients and the server.
-End-to-end encryption will be implemented in Phase 5.
+### Implementation
 
-The tabbed conversation interface and additional messenger activities
-are currently graphical prototypes.
+#### Persistent Message History
 
-### Result
+🟢 Implemented persistent local message storage using JSON Lines.  
+🟢 Created independent message history files for each account.  
+🟢 Stored sender IDs, recipient IDs, timestamps and message content.  
+🟢 Implemented automatic history loading after authentication.  
+🟢 Implemented conversation history filtering by contact ID.  
+🔵 Implemented message deduplication using unique message identifiers.  
+🔵 Validated message records before persistent storage.  
+🔵 Preserved Unicode and multiline message content.  
 
-A functional real-time messaging application that allows authenticated
-clients to send and receive text messages through independent graphical
-conversation windows.
+#### Conversation History Interface
+
+🟢 Integrated stored messages into graphical conversation windows.  
+🟢 Implemented a dedicated message history viewer.  
+🟢 Added contact selection for browsing previous conversations.  
+🟣 Added a History toolbar button.  
+🟣 Added a View old messages shortcut.  
+🟣 Integrated automatic restoration of previous conversations.  
+
+#### Offline Messaging
+
+🟣 Enabled message transmission to offline contacts.  
+🟣 Implemented automatic delivery of pending messages after sign-in.  
+🟣 Added unread message indicators to the buddy list.  
+🔵 Implemented persistent pending message storage using SQLite.  
+🔵 Implemented recipient-side delivery acknowledgment.  
+🔵 Implemented retry mechanisms for pending message delivery.  
+🔵 Prevented duplicate message storage during repeated delivery.  
+
+#### Security & Privacy
+
+🔵 Maintained independent local history files for each account.  
+🔵 Restricted pending message retrieval to authenticated recipients.  
+🔵 Validated message ownership before local storage.  
+🔵 Enforced existing friendship and blocking restrictions.  
+🔵 Excluded local message history from version control.  
+
+### Validation
+
+🔵 Automated message history persistence tests.  
+🔵 Automated account isolation and conversation filtering tests.  
+🔵 Automated duplicate message prevention tests.  
+🔵 Automated pending message delivery tests.  
+🔵 Automated delivery acknowledgment tests.  
+🔵 Manual testing using multiple graphical clients.  
+🟢 PEP 8 and PEP 257 compliance checks using Ruff.  
 
 ## Development Progress
 
@@ -469,7 +443,14 @@ conversation windows.
   - [x] 2.5 - Conversation Interface 🟢
   - [x] 2.6 - Messaging GUI Integration 🟢
   - [x] 2.7 - Testing & Documentation 🔵
-- [ ] Phase 3 - Persistent Message History 🟢
+- [x] Phase 3 - Persistent Message History 🟢
+  - [x] 3.1 - Local Message History Storage 🟢
+  - [x] 3.2 - History Persistence Integration 🟢
+  - [x] 3.3 - Conversation History Interface 🟢
+  - [x] 3.4 - Offline Messaging 🟣
+  - [x] 3.5 - Delivery Acknowledgment 🔵
+  - [x] 3.6 - Unread Message Notifications 🟣
+  - [x] 3.7 - Testing & Documentation 🔵
 - [ ] Phase 4 - Graphical User Interface 🟢
 - [ ] Phase 5 - End-to-End Encryption 🟢
 - [ ] Phase 6 - Multimedia Support 🟢
@@ -478,11 +459,11 @@ conversation windows.
 
 - [ ] Buzz notifications 🟣
 - [ ] Animated emoticons 🟣
-- [ ] Custom avatars 🟣
-- [ ] Personal status messages 🟣
+- [x] Custom avatars 🟣
+- [x] Personal status messages 🟣
+- [x] Offline messaging 🟣
 - [ ] Custom themes and skins 🟣
 - [ ] Sound notifications 🟣
-- [ ] Offline messaging 🟣
 - [ ] Multiplayer mini-games 🟣
 - [ ] Webcam communication 🟣
 - [ ] Password recovery 🔵
