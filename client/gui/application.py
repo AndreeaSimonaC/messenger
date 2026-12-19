@@ -5,9 +5,13 @@ import sys
 from PySide6.QtCore import QObject, QThread, Signal, Slot
 from PySide6.QtWidgets import QApplication, QMessageBox
 
+from client.gui.add_contact_window import AddContactWindow
+from client.gui.blocked_contacts_dialog import BlockedContactsDialog
 from client.gui.buddy_list import BuddyListWindow
+from client.gui.friend_requests_window import FriendRequestsWindow
 from client.gui.login_window import LoginWindow
 from client.gui.network_worker import NetworkWorker
+from client.gui.profile_dialog import ProfileDialog
 from client.gui.signup_window import SignupWindow
 from client.gui.theme import apply_theme
 
@@ -18,6 +22,15 @@ class ApplicationController(QObject):
     login_requested = Signal(str, str, bool)
     signup_requested = Signal(dict)
     logout_requested = Signal()
+    search_user_requested = Signal(str)
+    add_contact_requested = Signal(str)
+    friend_requests_requested = Signal()
+    friend_response_requested = Signal(str, bool)
+    status_requested = Signal(str)
+    status_message_requested = Signal(str)
+    profile_requested = Signal(str, str)
+    contact_operation_requested = Signal(str, str)
+    blocked_contacts_requested = Signal()
 
     def __init__(self) -> None:
         """Initialize application windows and connect signals."""
@@ -26,8 +39,15 @@ class ApplicationController(QObject):
         self.login = LoginWindow()
         self.signup = SignupWindow()
         self.buddy_list = BuddyListWindow()
+        self.edit_profile = ProfileDialog(self.buddy_list)
+        self.blocked_dialog = BlockedContactsDialog(self.buddy_list)
+        self._contact_pending = False
+        self._profile: dict[str, str] | None = None
+        self.add_contact = AddContactWindow(self.buddy_list)
+        self.friend_requests = FriendRequestsWindow(self.buddy_list)
 
         self._signed_in = False
+        self._pending_requests: list[dict[str, str]] = []
 
         self.login.signup_requested.connect(self.show_signup)
         self.login.preview_requested.connect(self.show_preview)
@@ -37,6 +57,43 @@ class ApplicationController(QObject):
         self.signup.signup_requested.connect(self.handle_signup)
 
         self.buddy_list.logout_requested.connect(self.handle_logout)
+        self.buddy_list.profile_requested.connect(self.show_profile)
+        self.buddy_list.contact_operation_requested.connect(
+            self.handle_contact_operation,
+        )
+        self.buddy_list.blocked_contacts_requested.connect(
+            self.show_blocked_contacts,
+        )
+
+        self.blocked_dialog.refresh_requested.connect(
+            self.blocked_contacts_requested.emit,
+        )
+        self.blocked_dialog.unblock_requested.connect(
+            self.handle_unblock,
+        )
+        self.edit_profile.save_requested.connect(self.handle_profile)
+        self.buddy_list.add_contact_requested.connect(self.show_add_contact)
+        self.buddy_list.friend_requests_requested.connect(
+            self.show_friend_requests,
+        )
+        self.buddy_list.status_change_requested.connect(self.handle_status)
+        self.buddy_list.status_message_requested.connect(
+            self.handle_status_message,
+        )
+
+        self.add_contact.search_requested.connect(
+            self.search_user_requested.emit,
+        )
+        self.add_contact.add_requested.connect(
+            self.add_contact_requested.emit,
+        )
+
+        self.friend_requests.refresh_requested.connect(
+            self.friend_requests_requested.emit,
+        )
+        self.friend_requests.response_requested.connect(
+            self.friend_response_requested.emit,
+        )
 
         self._thread = QThread(self)
         self._worker = NetworkWorker()
@@ -46,10 +103,53 @@ class ApplicationController(QObject):
         self.signup_requested.connect(self._worker.signup)
         self.logout_requested.connect(self._worker.logout)
 
+        self.search_user_requested.connect(self._worker.search_user)
+        self.add_contact_requested.connect(self._worker.add_contact)
+        self.friend_requests_requested.connect(
+            self._worker.refresh_friend_requests,
+        )
+        self.friend_response_requested.connect(
+            self._worker.respond_friend_request,
+        )
+        self.status_requested.connect(self._worker.set_status)
+        self.profile_requested.connect(self._worker.update_profile)
+        self.contact_operation_requested.connect(
+            self._worker.manage_contact,
+        )
+        self.blocked_contacts_requested.connect(
+            self._worker.refresh_blocked_contacts,
+        )
+        self.status_message_requested.connect(
+            self._worker.set_status_message,
+        )
+
         self._worker.login_succeeded.connect(self._login_success)
         self._worker.signup_succeeded.connect(self._signup_success)
         self._worker.logout_succeeded.connect(self._logout_success)
+        self._worker.search_succeeded.connect(self._search_success)
+        self._worker.add_contact_succeeded.connect(
+            self._add_contact_success,
+        )
+        self._worker.friend_requests_received.connect(
+            self._update_friend_requests,
+        )
+        self._worker.friend_request_responded.connect(
+            self._friend_response_success,
+        )
+        self._worker.friends_received.connect(self._update_friends)
+        self._worker.status_succeeded.connect(self._status_success)
+        self._worker.profile_succeeded.connect(self._profile_success)
+        self._worker.contact_operation_succeeded.connect(
+            self._contact_operation_success,
+        )
+        self._worker.blocked_contacts_received.connect(
+            self._update_blocked_contacts,
+        )
+        self._worker.status_message_succeeded.connect(
+            self._status_message_success,
+        )
         self._worker.failed.connect(self._request_failed)
+        self._worker.connection_lost.connect(self._connection_lost)
 
         self._thread.finished.connect(self._worker.close)
         self._thread.finished.connect(self._worker.deleteLater)
@@ -60,6 +160,24 @@ class ApplicationController(QObject):
         """Display the login window and hide the other windows."""
         self.login.clear_password()
         self.signup.clear_form()
+
+        self.add_contact.reset()
+        self.add_contact.reject()
+        self.friend_requests.reset()
+        self.friend_requests.reject()
+
+        self._profile = None
+        self.edit_profile.set_busy(False)
+        self.edit_profile.reject()
+
+        self._contact_pending = False
+        self.blocked_dialog.reset()
+        self.blocked_dialog.reject()
+
+        self._pending_requests.clear()
+        self.buddy_list.set_request_count(0)
+        self.buddy_list.clear_friends()
+        self.buddy_list.reset_status()
 
         self.login.show()
         self.signup.hide()
@@ -87,6 +205,111 @@ class ApplicationController(QObject):
         """Display the unauthenticated buddy list preview."""
         self.buddy_list.show_preview()
         self.show_buddy_list()
+
+    @Slot()
+    def show_add_contact(self) -> None:
+        """Display the contact search dialog."""
+        if not self._signed_in:
+            QMessageBox.information(
+                self.buddy_list, "Add a Contact",
+                "Sign in to find and add your friends.",
+            )
+            return
+
+        if self.add_contact.isVisible():
+            return
+
+        self.add_contact.reset()
+        self.add_contact.open()
+
+    @Slot()
+    def show_friend_requests(self) -> None:
+        """Display incoming friend requests."""
+        if not self._signed_in:
+            QMessageBox.information(
+                self.buddy_list, "Friend Requests",
+                "Sign in to view your friend requests.",
+            )
+            return
+
+        if self.friend_requests.isVisible():
+            return
+
+        self.friend_requests.reset()
+        self.friend_requests.set_requests(self._pending_requests)
+        self.friend_requests.open()
+        self.friend_requests_requested.emit()
+
+    @Slot()
+    def show_blocked_contacts(self) -> None:
+        """Display the authenticated user's blocked contact list."""
+        if not self._signed_in:
+            return
+
+        if self.blocked_dialog.isVisible():
+            return
+
+        self.blocked_dialog.reset()
+        self.blocked_dialog.set_busy(True)
+        self.blocked_dialog.open()
+        self.blocked_contacts_requested.emit()
+
+    @Slot(str, str)
+    def handle_contact_operation(
+        self, operation: str, contact_id: str,
+    ) -> None:
+        """Forward a contact operation to the network worker.
+
+        Args:
+            operation: Requested contact management operation.
+            contact_id: Permanent identifier of the selected account.
+        """
+        if not self._signed_in:
+            return
+
+        if self._contact_pending:
+            if self.blocked_dialog.isVisible():
+                self.blocked_dialog.show_error(
+                    "Another contact operation is pending.",
+                )
+            return
+
+        self._contact_pending = True
+        self.contact_operation_requested.emit(
+            operation, contact_id,
+        )
+
+    @Slot(str)
+    def handle_unblock(self, contact_id: str) -> None:
+        """Forward an unblock request to the network worker.
+
+        Args:
+            contact_id: Permanent identifier of the blocked account.
+        """
+        self.handle_contact_operation("unblock_contact", contact_id)
+
+    @Slot()
+    def show_profile(self) -> None:
+        """Display the authenticated user's profile editor."""
+        if not self._signed_in or self._profile is None:
+            return
+
+        if self.edit_profile.isVisible():
+            return
+
+        self.edit_profile.load_profile(self._profile)
+        self.edit_profile.open()
+
+    @Slot(str, str)
+    def handle_profile(self, display_name: str, avatar: str) -> None:
+        """Forward a public profile update to the network worker.
+
+        Args:
+            display_name: Requested public display name.
+            avatar: Requested Base64 avatar.
+        """
+        if self._signed_in:
+            self.profile_requested.emit(display_name, avatar)
 
     def handle_login(self, username: str, password: str,
                      invisible: bool) -> None:
@@ -122,6 +345,26 @@ class ApplicationController(QObject):
         self.buddy_list.setEnabled(False)
         self.logout_requested.emit()
 
+    @Slot(str)
+    def handle_status(self, status: str) -> None:
+        """Forward a presence update to the network worker.
+
+        Args:
+            status: Requested presence status.
+        """
+        if self._signed_in:
+            self.status_requested.emit(status)
+
+    @Slot(str)
+    def handle_status_message(self, message: str) -> None:
+        """Forward a personal status message to the network worker.
+
+        Args:
+            message: Requested personal status message.
+        """
+        if self._signed_in:
+            self.status_message_requested.emit(message)
+
     @Slot(dict)
     def _login_success(self, user: dict[str, str]) -> None:
         """Display the authenticated user's buddy list.
@@ -130,6 +373,7 @@ class ApplicationController(QObject):
             user: Authenticated user profile.
         """
         self._signed_in = True
+        self._profile = user.copy()
 
         self.login.set_busy(False)
         self.login.remember_username(user["username"])
@@ -154,12 +398,165 @@ class ApplicationController(QObject):
             "You can now sign in.",
         )
 
+    @Slot(dict)
+    def _search_success(self, user: dict[str, str]) -> None:
+        """Display the account found by the server.
+
+        Args:
+            user: Matching public user profile.
+        """
+        if self._signed_in:
+            self.add_contact.show_result(user)
+
+    @Slot()
+    def _add_contact_success(self) -> None:
+        """Confirm that a friend request was sent."""
+        if self._signed_in:
+            self.add_contact.show_request_sent()
+
+    @Slot(list)
+    def _update_friend_requests(
+        self, requests: list[dict[str, str]],
+    ) -> None:
+        """Update incoming requests and their notification count.
+
+        Args:
+            requests: Current incoming friend requests.
+        """
+        if not self._signed_in:
+            return
+
+        self._pending_requests = requests
+        self.buddy_list.set_request_count(len(requests))
+        self.friend_requests.set_requests(requests)
+
+    @Slot(str, bool)
+    def _friend_response_success(self, friendship_id: str,
+                                 accepted: bool) -> None:
+        """Update the interface after responding to a request.
+
+        Args:
+            friendship_id: Identifier of the processed request.
+            accepted: Whether the request was accepted.
+        """
+        if not self._signed_in:
+            return
+
+        requests = [
+            request for request in self._pending_requests
+            if request["friendship_id"] != friendship_id
+        ]
+
+        self._update_friend_requests(requests)
+        self.friend_requests.show_response(accepted)
+
+    @Slot(list)
+    def _update_friends(self, friends: list[dict[str, str]]) -> None:
+        """Display accepted friends and their presence statuses.
+
+        Args:
+            friends: Current friend list received from the server.
+        """
+        if self._signed_in:
+            self.buddy_list.set_friends(friends)
+
+    @Slot(str)
+    def _status_success(self, status: str) -> None:
+        """Display the presence status confirmed by the server.
+
+        Args:
+            status: Confirmed presence status.
+        """
+        if self._signed_in:
+            self.buddy_list.set_confirmed_status(status)
+
+    @Slot(str)
+    def _status_message_success(self, message: str) -> None:
+        """Display the personal message confirmed by the server.
+
+        Args:
+            message: Confirmed personal status message.
+        """
+        if self._signed_in:
+            self.buddy_list.set_confirmed_message(message)
+
+    @Slot(str, str)
+    def _contact_operation_success(
+        self, operation: str, contact_id: str,
+    ) -> None:
+        """Confirm a completed contact management operation.
+
+        Args:
+            operation: Completed contact operation.
+            contact_id: Identifier of the affected account.
+        """
+        if not self._signed_in:
+            return
+
+        self._contact_pending = False
+
+        messages = {
+            "remove_contact": "Contact removed.",
+            "block_contact": "Contact blocked.",
+            "unblock_contact": "Contact unblocked.",
+        }
+
+        self.buddy_list.statusBar().showMessage(
+            messages.get(operation, "Contact updated."), 3000,
+        )
+
+    @Slot(list)
+    def _update_blocked_contacts(
+        self, contacts: list[dict[str, str]],
+    ) -> None:
+        """Display the blocked contact list returned by the server.
+
+        Args:
+            contacts: Current blocked account profiles.
+        """
+        if self._signed_in:
+            self.blocked_dialog.set_contacts(contacts)
+
+    @Slot(dict)
+    def _profile_success(self, user: dict[str, str]) -> None:
+        """Display the public profile confirmed by the server.
+
+        Args:
+            user: Updated authenticated user profile.
+        """
+        if not self._signed_in:
+            return
+
+        self._profile = user.copy()
+        self.buddy_list.update_profile_display(user)
+
+        self.edit_profile.set_busy(False)
+        self.edit_profile.accept()
+
+        self.buddy_list.statusBar().showMessage(
+            "Profile updated successfully.", 3000,
+        )
+
     @Slot()
     def _logout_success(self) -> None:
         """Return to the login window after signing out."""
+        if not self._signed_in:
+            return
+
         self._signed_in = False
         self.buddy_list.setEnabled(True)
         self.show_login()
+
+    @Slot()
+    def _connection_lost(self) -> None:
+        """Return to the sign-in window after connection loss."""
+        if not self._signed_in:
+            return
+
+        self._logout_success()
+        self.login.feedback.setText(
+            "Connection lost. Please sign in again."
+        )
 
     @Slot(str, str)
     def _request_failed(self, operation: str, message: str) -> None:
@@ -176,6 +573,52 @@ class ApplicationController(QObject):
         elif operation == "signup":
             self.signup.set_busy(False)
             self.signup.feedback.setText(message)
+
+        elif operation in ("search_user", "add_contact"):
+            if self._signed_in:
+                self.add_contact.show_error(message)
+
+        elif operation == "friend_requests":
+            if self._signed_in:
+                self.friend_requests.show_refresh_error(message)
+
+        elif operation == "respond_friend_request":
+            if self._signed_in:
+                self.friend_requests.show_error(message)
+                self.friend_requests_requested.emit()
+
+        elif operation == "friends":
+            if self._signed_in:
+                self.buddy_list.statusBar().showMessage(
+                    f"Unable to refresh contacts: {message}", 5000,
+                )
+
+        elif operation == "set_status":
+            if self._signed_in:
+                self.buddy_list.show_status_error(message)
+
+        elif operation == "set_status_message":
+            if self._signed_in:
+                self.buddy_list.show_status_message_error(message)
+
+        elif operation == "update_profile":
+            if self._signed_in:
+                self.edit_profile.show_error(message)
+
+        elif operation in (
+            "remove_contact", "block_contact", "unblock_contact",
+        ):
+            self._contact_pending = False
+
+            if self._signed_in:
+                if operation == "unblock_contact":
+                    self.blocked_dialog.show_error(message)
+                else:
+                    self.buddy_list.statusBar().showMessage(message)
+
+        elif operation == "blocked_contacts":
+            if self._signed_in:
+                self.blocked_dialog.show_error(message)
 
     @Slot()
     def shutdown(self) -> None:

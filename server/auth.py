@@ -8,6 +8,7 @@ from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
 
 from server.database import Database
+from shared.avatar import AvatarError, validate_avatar
 
 USERNAME_PATTERN = r"[a-zA-Z0-9_]{3,32}"
 EMAIL_PATTERN = r"[^\s@]+@[^\s@]+\.[^\s@]+"
@@ -174,3 +175,111 @@ class AuthService:
             "username": user["username"],
             "display_name": user["display_name"],
         }
+
+    def get_status_message(self, user_id: str) -> str:
+        """Retrieve an account's saved personal status message.
+
+        Args:
+            user_id: Permanent identifier of the account.
+
+        Returns:
+            Saved personal status message.
+
+        Raises:
+            AuthenticationError: If the account does not exist.
+        """
+        user = self._database.get_user_by_id(user_id)
+
+        if user is None:
+            raise AuthenticationError("Account not found.")
+
+        return user["status_message"]
+
+    def set_status_message(self, user_id: str, message: str) -> str:
+        """Validate and save an account's personal status message.
+
+        Args:
+            user_id: Permanent identifier of the account.
+            message: Requested personal status message.
+
+        Returns:
+            Saved personal status message.
+
+        Raises:
+            AuthenticationError: If the update is invalid or fails.
+        """
+        if len(message) > 100 or any(
+            ord(char) < 32 or 127 <= ord(char) <= 159
+            for char in message
+        ):
+            raise AuthenticationError("Invalid personal status message.")
+
+        message = message.strip()
+
+        if not self._database.update_status_message(user_id, message):
+            raise AuthenticationError("Account not found.")
+
+        return message
+
+    def get_profile(self, user_id: str) -> dict[str, str]:
+        """Retrieve the public profile of an account.
+
+        Args:
+            user_id: Permanent identifier of the account.
+
+        Returns:
+            Public account information and avatar.
+
+        Raises:
+            AuthenticationError: If the account does not exist.
+        """
+        user = self._database.get_user_by_id(user_id)
+
+        if user is None:
+            raise AuthenticationError("Account not found.")
+
+        return {
+            "user_id": user["user_id"],
+            "username": user["username"],
+            "display_name": user["display_name"],
+            "status_message": user["status_message"],
+            "avatar": user["avatar"],
+        }
+
+    def update_profile(
+        self, user_id: str, display_name: str, avatar: str,
+    ) -> dict[str, str]:
+        """Validate and update the public profile of an account.
+
+        Args:
+            user_id: Permanent identifier of the account.
+            display_name: Requested public display name.
+            avatar: Requested Base64 avatar or empty string.
+
+        Returns:
+            Updated public account profile.
+
+        Raises:
+            AuthenticationError: If the profile update is invalid.
+        """
+        display_name = display_name.strip()
+
+        if not 1 <= len(display_name) <= 64:
+            raise AuthenticationError(
+                "Display name must contain 1-64 characters."
+            )
+
+        if not display_name.isprintable():
+            raise AuthenticationError("Invalid display name.")
+
+        try:
+            avatar = validate_avatar(avatar)
+        except AvatarError as error:
+            raise AuthenticationError(str(error)) from error
+
+        if not self._database.update_profile(
+            user_id, display_name, avatar,
+        ):
+            raise AuthenticationError("Account not found.")
+
+        return self.get_profile(user_id)

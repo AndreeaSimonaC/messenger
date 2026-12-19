@@ -3,6 +3,7 @@
 import socket
 from pathlib import Path
 
+from shared.avatar import MAX_ENCODED_LENGTH
 from shared.protocol import receive_message, send_message
 from shared.tls import CERT_PATH, create_client_context
 
@@ -186,7 +187,10 @@ class MessengerClient:
 
         profile: dict[str, str] = {}
 
-        for field in ("user_id", "username", "display_name", "status"):
+        for field in (
+            "user_id", "username", "display_name", "status",
+            "status_message", "avatar",
+        ):
             value = user.get(field)
 
             if not isinstance(value, str):
@@ -195,8 +199,209 @@ class MessengerClient:
 
             profile[field] = value
 
+        if len(profile["avatar"]) > MAX_ENCODED_LENGTH:
+            self._close()
+            raise ValueError("Invalid user avatar.")
+
         self.user = profile
         return profile.copy()
+
+    def search_user(self, username: str) -> dict[str, str]:
+        """Search for a user using a Port2K username.
+
+        Args:
+            username: Port2K username to search for.
+
+        Returns:
+            Public user profile and friendship status.
+
+        Raises:
+            RequestError: If the search is rejected.
+            ValueError: If the returned profile is invalid.
+            OSError: If communication fails.
+        """
+        response = self._request({
+            "type": "search_user",
+            "username": username,
+        }, "search_user_success")
+
+        user = response.get("user")
+
+        if not isinstance(user, dict):
+            self._close()
+            raise ValueError("Invalid contact profile.")
+
+        profile: dict[str, str] = {}
+
+        for field in (
+            "user_id", "username", "display_name", "relationship",
+        ):
+            value = user.get(field)
+
+            if not isinstance(value, str):
+                self._close()
+                raise ValueError("Invalid contact profile.")
+
+            profile[field] = value
+
+        if profile["relationship"] not in (
+            "none", "pending", "accepted", "declined",
+        ):
+            self._close()
+            raise ValueError("Invalid friendship status.")
+
+        return profile
+
+    def add_contact(self, receiver_id: str) -> str:
+        """Send a friendship request to another user.
+
+        Args:
+            receiver_id: Permanent identifier of the contact.
+
+        Returns:
+            Identifier of the created friendship request.
+
+        Raises:
+            RequestError: If the request is rejected.
+            ValueError: If the returned identifier is invalid.
+            OSError: If communication fails.
+        """
+        response = self._request({
+            "type": "add_contact",
+            "receiver_id": receiver_id,
+        }, "add_contact_success")
+
+        friendship_id = response.get("friendship_id")
+
+        if not isinstance(friendship_id, str):
+            self._close()
+            raise ValueError("Invalid friendship identifier.")
+
+        return friendship_id
+
+    def get_friend_requests(self) -> list[dict[str, str]]:
+        """Retrieve incoming friendship requests from the server.
+
+        Returns:
+            List of validated pending friendship requests.
+
+        Raises:
+            RequestError: If the operation is rejected.
+            ValueError: If the returned requests are invalid.
+            OSError: If communication fails.
+        """
+        response = self._request(
+            {"type": "get_friend_requests"},
+            "friend_requests_success",
+        )
+
+        requests = response.get("requests")
+
+        if not isinstance(requests, list):
+            self._close()
+            raise ValueError("Invalid friendship requests.")
+
+        profiles: list[dict[str, str]] = []
+
+        for request in requests:
+            if not isinstance(request, dict):
+                self._close()
+                raise ValueError("Invalid friendship request.")
+
+            profile: dict[str, str] = {}
+
+            for field in (
+                "friendship_id", "sender_id", "username",
+                "display_name", "created_at",
+            ):
+                value = request.get(field)
+
+                if not isinstance(value, str):
+                    self._close()
+                    raise ValueError("Invalid friendship request.")
+
+                profile[field] = value
+
+            profiles.append(profile)
+
+        return profiles
+
+    def respond_friend_request(
+        self, friendship_id: str, accepted: bool,
+    ) -> None:
+        """Accept or decline an incoming friendship request.
+
+        Args:
+            friendship_id: Identifier of the pending request.
+            accepted: True to accept or False to decline.
+
+        Raises:
+            RequestError: If the response is rejected.
+            ValueError: If the server response is invalid.
+            OSError: If communication fails.
+        """
+        self._request({
+            "type": "respond_friend_request",
+            "friendship_id": friendship_id,
+            "accepted": accepted,
+        }, "respond_friend_request_success")
+
+    def get_friends(self) -> list[dict[str, str]]:
+        """Retrieve accepted contacts with public presence information.
+
+        Returns:
+            List of validated public contact profiles.
+
+        Raises:
+            RequestError: If the operation is rejected.
+            ValueError: If the returned profiles are invalid.
+            OSError: If communication fails.
+        """
+        response = self._request(
+            {"type": "get_friends"}, "friends_success",
+        )
+
+        friends = response.get("friends")
+
+        if not isinstance(friends, list):
+            self._close()
+            raise ValueError("Invalid friend list.")
+
+        profiles: list[dict[str, str]] = []
+
+        for friend in friends:
+            if not isinstance(friend, dict):
+                self._close()
+                raise ValueError("Invalid friend profile.")
+
+            profile: dict[str, str] = {}
+
+            for field in (
+                "friendship_id", "user_id",
+                "username", "display_name", "status",
+                "status_message", "avatar",
+            ):
+                value = friend.get(field)
+
+                if not isinstance(value, str):
+                    self._close()
+                    raise ValueError("Invalid friend profile.")
+
+                profile[field] = value
+
+            if profile["status"] not in (
+                "Available", "Busy", "Away", "Offline",
+            ):
+                self._close()
+                raise ValueError("Invalid contact presence status.")
+
+            if len(profile["avatar"]) > MAX_ENCODED_LENGTH:
+                self._close()
+                raise ValueError("Invalid contact avatar.")
+
+            profiles.append(profile)
+
+        return profiles
 
     def logout(self) -> None:
         """End the account session without closing the connection."""
@@ -224,3 +429,221 @@ class MessengerClient:
             pass
         finally:
             self._close()
+
+    def set_status(self, status: str) -> str:
+        """Update the authenticated account's presence status.
+
+        Args:
+            status: Requested presence status.
+
+        Returns:
+            Presence status confirmed by the server.
+
+        Raises:
+            RequestError: If the status update is rejected.
+            ValueError: If the returned status is invalid.
+            OSError: If communication fails.
+        """
+        response = self._request({
+            "type": "set_status",
+            "status": status,
+        }, "status_success")
+
+        updated_status = response.get("status")
+
+        if (
+            not isinstance(updated_status, str)
+            or updated_status != status
+            or updated_status not in (
+                "Available", "Busy", "Away", "Invisible",
+            )
+            or self.user is None
+        ):
+            self._close()
+            raise ValueError("Invalid presence response.")
+
+        self.user["status"] = updated_status
+
+        return updated_status
+
+    def set_status_message(self, message: str) -> str:
+        """Update the authenticated account's personal status message.
+
+        Args:
+            message: Requested personal status message.
+
+        Returns:
+            Personal status message confirmed by the server.
+
+        Raises:
+            RequestError: If the server rejects the update.
+            ValueError: If the server response is invalid.
+            OSError: If communication fails.
+        """
+        response = self._request({
+            "type": "set_status_message",
+            "status_message": message,
+        }, "status_message_success")
+
+        updated = response.get("status_message")
+
+        if (
+            not isinstance(updated, str)
+            or updated != message.strip()
+            or len(updated) > 100
+            or self.user is None
+        ):
+            self._close()
+            raise ValueError("Invalid personal status message response.")
+
+        self.user["status_message"] = updated
+
+        return updated
+
+    def update_profile(
+        self, display_name: str, avatar: str,
+    ) -> dict[str, str]:
+        """Update the authenticated account's public profile.
+
+        Args:
+            display_name: Requested public display name.
+            avatar: Base64 avatar or an empty string.
+
+        Returns:
+            Updated authenticated user profile.
+
+        Raises:
+            RequestError: If the server rejects the update.
+            ValueError: If the returned profile is invalid.
+            OSError: If communication fails.
+        """
+        response = self._request({
+            "type": "update_profile",
+            "display_name": display_name,
+            "avatar": avatar,
+        }, "profile_success")
+
+        profile = response.get("profile")
+
+        if not isinstance(profile, dict) or self.user is None:
+            self._close()
+            raise ValueError("Invalid profile response.")
+
+        updated: dict[str, str] = {}
+
+        for field in (
+            "user_id", "username", "display_name",
+            "status_message", "avatar",
+        ):
+            value = profile.get(field)
+
+            if not isinstance(value, str):
+                self._close()
+                raise ValueError("Invalid profile response.")
+
+            updated[field] = value
+
+        if (
+            updated["user_id"] != self.user["user_id"]
+            or updated["username"] != self.user["username"]
+            or updated["display_name"] != display_name.strip()
+            or len(updated["avatar"]) > MAX_ENCODED_LENGTH
+        ):
+            self._close()
+            raise ValueError("Invalid profile response.")
+
+        self.user.update(updated)
+
+        return self.user.copy()
+
+    def remove_contact(self, contact_id: str) -> None:
+        """Remove an accepted friend from the current account.
+
+        Args:
+            contact_id: Permanent identifier of the selected friend.
+
+        Raises:
+            RequestError: If the server rejects the operation.
+            ValueError: If the server response is invalid.
+            OSError: If communication fails.
+        """
+        self._request({
+            "type": "remove_contact",
+            "contact_id": contact_id,
+        }, "remove_contact_success")
+
+    def block_contact(self, contact_id: str) -> None:
+        """Block a contact through the Port2K server.
+
+        Args:
+            contact_id: Permanent identifier of the selected account.
+
+        Raises:
+            RequestError: If the server rejects the operation.
+            ValueError: If the server response is invalid.
+            OSError: If communication fails.
+        """
+        self._request({
+            "type": "block_contact",
+            "contact_id": contact_id,
+        }, "block_contact_success")
+
+    def unblock_contact(self, contact_id: str) -> None:
+        """Remove a contact block through the Port2K server.
+
+        Args:
+            contact_id: Permanent identifier of the blocked account.
+
+        Raises:
+            RequestError: If the server rejects the operation.
+            ValueError: If the server response is invalid.
+            OSError: If communication fails.
+        """
+        self._request({
+            "type": "unblock_contact",
+            "contact_id": contact_id,
+        }, "unblock_contact_success")
+
+    def get_blocked_contacts(self) -> list[dict[str, str]]:
+        """Retrieve the authenticated account's blocked contact list.
+
+        Returns:
+            List of validated blocked contact profiles.
+
+        Raises:
+            RequestError: If the server rejects the operation.
+            ValueError: If the response contains invalid profiles.
+            OSError: If communication fails.
+        """
+        response = self._request(
+            {"type": "get_blocked_contacts"},
+            "blocked_contacts_success",
+        )
+
+        contacts = response.get("contacts")
+
+        if not isinstance(contacts, list):
+            self._close()
+            raise ValueError("Invalid blocked contact list.")
+
+        profiles: list[dict[str, str]] = []
+
+        for contact in contacts:
+            if not isinstance(contact, dict):
+                self._close()
+                raise ValueError("Invalid blocked contact profile.")
+
+            profile: dict[str, str] = {}
+
+            for field in ("user_id", "username", "display_name"):
+                value = contact.get(field)
+
+                if not isinstance(value, str):
+                    self._close()
+                    raise ValueError("Invalid blocked contact profile.")
+
+                profile[field] = value
+
+            profiles.append(profile)
+
+        return profiles
