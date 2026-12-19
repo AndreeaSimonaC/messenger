@@ -6,6 +6,7 @@ from PySide6.QtCore import QObject, QThread, Signal, Slot
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from client.gui.add_contact_window import AddContactWindow
+from client.gui.blocked_contacts_dialog import BlockedContactsDialog
 from client.gui.buddy_list import BuddyListWindow
 from client.gui.friend_requests_window import FriendRequestsWindow
 from client.gui.login_window import LoginWindow
@@ -28,6 +29,8 @@ class ApplicationController(QObject):
     status_requested = Signal(str)
     status_message_requested = Signal(str)
     profile_requested = Signal(str, str)
+    contact_operation_requested = Signal(str, str)
+    blocked_contacts_requested = Signal()
 
     def __init__(self) -> None:
         """Initialize application windows and connect signals."""
@@ -37,6 +40,8 @@ class ApplicationController(QObject):
         self.signup = SignupWindow()
         self.buddy_list = BuddyListWindow()
         self.edit_profile = ProfileDialog(self.buddy_list)
+        self.blocked_dialog = BlockedContactsDialog(self.buddy_list)
+        self._contact_pending = False
         self._profile: dict[str, str] | None = None
         self.add_contact = AddContactWindow(self.buddy_list)
         self.friend_requests = FriendRequestsWindow(self.buddy_list)
@@ -53,6 +58,19 @@ class ApplicationController(QObject):
 
         self.buddy_list.logout_requested.connect(self.handle_logout)
         self.buddy_list.profile_requested.connect(self.show_profile)
+        self.buddy_list.contact_operation_requested.connect(
+            self.handle_contact_operation,
+        )
+        self.buddy_list.blocked_contacts_requested.connect(
+            self.show_blocked_contacts,
+        )
+
+        self.blocked_dialog.refresh_requested.connect(
+            self.blocked_contacts_requested.emit,
+        )
+        self.blocked_dialog.unblock_requested.connect(
+            self.handle_unblock,
+        )
         self.edit_profile.save_requested.connect(self.handle_profile)
         self.buddy_list.add_contact_requested.connect(self.show_add_contact)
         self.buddy_list.friend_requests_requested.connect(
@@ -95,6 +113,12 @@ class ApplicationController(QObject):
         )
         self.status_requested.connect(self._worker.set_status)
         self.profile_requested.connect(self._worker.update_profile)
+        self.contact_operation_requested.connect(
+            self._worker.manage_contact,
+        )
+        self.blocked_contacts_requested.connect(
+            self._worker.refresh_blocked_contacts,
+        )
         self.status_message_requested.connect(
             self._worker.set_status_message,
         )
@@ -115,6 +139,12 @@ class ApplicationController(QObject):
         self._worker.friends_received.connect(self._update_friends)
         self._worker.status_succeeded.connect(self._status_success)
         self._worker.profile_succeeded.connect(self._profile_success)
+        self._worker.contact_operation_succeeded.connect(
+            self._contact_operation_success,
+        )
+        self._worker.blocked_contacts_received.connect(
+            self._update_blocked_contacts,
+        )
         self._worker.status_message_succeeded.connect(
             self._status_message_success,
         )
@@ -139,6 +169,10 @@ class ApplicationController(QObject):
         self._profile = None
         self.edit_profile.set_busy(False)
         self.edit_profile.reject()
+
+        self._contact_pending = False
+        self.blocked_dialog.reset()
+        self.blocked_dialog.reject()
 
         self._pending_requests.clear()
         self.buddy_list.set_request_count(0)
@@ -205,6 +239,54 @@ class ApplicationController(QObject):
         self.friend_requests.set_requests(self._pending_requests)
         self.friend_requests.open()
         self.friend_requests_requested.emit()
+
+    @Slot()
+    def show_blocked_contacts(self) -> None:
+        """Display the authenticated user's blocked contact list."""
+        if not self._signed_in:
+            return
+
+        if self.blocked_dialog.isVisible():
+            return
+
+        self.blocked_dialog.reset()
+        self.blocked_dialog.set_busy(True)
+        self.blocked_dialog.open()
+        self.blocked_contacts_requested.emit()
+
+    @Slot(str, str)
+    def handle_contact_operation(
+        self, operation: str, contact_id: str,
+    ) -> None:
+        """Forward a contact operation to the network worker.
+
+        Args:
+            operation: Requested contact management operation.
+            contact_id: Permanent identifier of the selected account.
+        """
+        if not self._signed_in:
+            return
+
+        if self._contact_pending:
+            if self.blocked_dialog.isVisible():
+                self.blocked_dialog.show_error(
+                    "Another contact operation is pending.",
+                )
+            return
+
+        self._contact_pending = True
+        self.contact_operation_requested.emit(
+            operation, contact_id,
+        )
+
+    @Slot(str)
+    def handle_unblock(self, contact_id: str) -> None:
+        """Forward an unblock request to the network worker.
+
+        Args:
+            contact_id: Permanent identifier of the blocked account.
+        """
+        self.handle_contact_operation("unblock_contact", contact_id)
 
     @Slot()
     def show_profile(self) -> None:
@@ -398,6 +480,43 @@ class ApplicationController(QObject):
         if self._signed_in:
             self.buddy_list.set_confirmed_message(message)
 
+    @Slot(str, str)
+    def _contact_operation_success(
+        self, operation: str, contact_id: str,
+    ) -> None:
+        """Confirm a completed contact management operation.
+
+        Args:
+            operation: Completed contact operation.
+            contact_id: Identifier of the affected account.
+        """
+        if not self._signed_in:
+            return
+
+        self._contact_pending = False
+
+        messages = {
+            "remove_contact": "Contact removed.",
+            "block_contact": "Contact blocked.",
+            "unblock_contact": "Contact unblocked.",
+        }
+
+        self.buddy_list.statusBar().showMessage(
+            messages.get(operation, "Contact updated."), 3000,
+        )
+
+    @Slot(list)
+    def _update_blocked_contacts(
+        self, contacts: list[dict[str, str]],
+    ) -> None:
+        """Display the blocked contact list returned by the server.
+
+        Args:
+            contacts: Current blocked account profiles.
+        """
+        if self._signed_in:
+            self.blocked_dialog.set_contacts(contacts)
+
     @Slot(dict)
     def _profile_success(self, user: dict[str, str]) -> None:
         """Display the public profile confirmed by the server.
@@ -485,6 +604,21 @@ class ApplicationController(QObject):
         elif operation == "update_profile":
             if self._signed_in:
                 self.edit_profile.show_error(message)
+
+        elif operation in (
+            "remove_contact", "block_contact", "unblock_contact",
+        ):
+            self._contact_pending = False
+
+            if self._signed_in:
+                if operation == "unblock_contact":
+                    self.blocked_dialog.show_error(message)
+                else:
+                    self.buddy_list.statusBar().showMessage(message)
+
+        elif operation == "blocked_contacts":
+            if self._signed_in:
+                self.blocked_dialog.show_error(message)
 
     @Slot()
     def shutdown(self) -> None:

@@ -10,6 +10,10 @@ ROOT_DIR = Path(__file__).resolve().parents[1]
 DATABASE_PATH = ROOT_DIR / "data" / "port2k.db"
 
 
+class BlockedContactError(ValueError):
+    """Represent a friendship prevented by a contact block."""
+
+
 class Database:
     """Manage database connections, user accounts and friendships."""
 
@@ -78,6 +82,20 @@ class Database:
                         REFERENCES users(user_id) ON DELETE CASCADE,
                     CHECK (sender_id != receiver_id),
                     CHECK (status IN ('pending', 'accepted', 'declined'))
+                )
+            """)
+
+            connection.execute("""
+                CREATE TABLE IF NOT EXISTS blocked_contacts (
+                    blocker_id TEXT NOT NULL,
+                    blocked_id TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    PRIMARY KEY (blocker_id, blocked_id),
+                    FOREIGN KEY (blocker_id)
+                        REFERENCES users(user_id) ON DELETE CASCADE,
+                    FOREIGN KEY (blocked_id)
+                        REFERENCES users(user_id) ON DELETE CASCADE,
+                    CHECK (blocker_id != blocked_id)
                 )
             """)
 
@@ -189,11 +207,17 @@ class Database:
 
         Raises:
             sqlite3.IntegrityError: If friendship constraints fail.
+            BlockedContactError: If either account blocks the other.
         """
         friendship_id = str(uuid4())
         created_at = datetime.now(timezone.utc).isoformat()
 
         with closing(self._connect()) as connection, connection:
+            connection.execute("BEGIN IMMEDIATE")
+
+            if self._has_block(connection, sender_id, receiver_id):
+                raise BlockedContactError("Contact unavailable.")
+
             connection.execute(
                 """
                 INSERT INTO friendships (
@@ -393,3 +417,118 @@ class Database:
             )
 
             return cursor.rowcount == 1
+
+    @staticmethod
+    def _has_block(
+        connection: sqlite3.Connection, user_id: str, other_id: str,
+    ) -> bool:
+        """Check whether either account blocks the other.
+
+        Args:
+            connection: Active SQLite database connection.
+            user_id: Identifier of the first account.
+            other_id: Identifier of the second account.
+
+        Returns:
+            True if a block exists in either direction.
+        """
+        row = connection.execute(
+            """
+            SELECT 1 FROM blocked_contacts
+            WHERE (blocker_id = ? AND blocked_id = ?)
+               OR (blocker_id = ? AND blocked_id = ?)
+            """,
+            (user_id, other_id, other_id, user_id),
+        ).fetchone()
+
+        return row is not None
+
+    def is_blocked_between(self, user_id: str, other_id: str) -> bool:
+        """Check whether communication is blocked between accounts.
+
+        Args:
+            user_id: Identifier of the first account.
+            other_id: Identifier of the second account.
+
+        Returns:
+            True if a block exists in either direction.
+        """
+        with closing(self._connect()) as connection:
+            return self._has_block(connection, user_id, other_id)
+
+    def block_user(self, blocker_id: str, blocked_id: str) -> None:
+        """Block an account and remove existing friendship records.
+
+        Args:
+            blocker_id: Identifier of the blocking account.
+            blocked_id: Identifier of the blocked account.
+
+        Raises:
+            sqlite3.IntegrityError: If account constraints fail.
+        """
+        created_at = datetime.now(timezone.utc).isoformat()
+
+        with closing(self._connect()) as connection, connection:
+            connection.execute("BEGIN IMMEDIATE")
+
+            connection.execute(
+                """
+                INSERT INTO blocked_contacts (
+                    blocker_id, blocked_id, created_at
+                )
+                VALUES (?, ?, ?)
+                ON CONFLICT (blocker_id, blocked_id) DO NOTHING
+                """,
+                (blocker_id, blocked_id, created_at),
+            )
+
+            connection.execute(
+                """
+                DELETE FROM friendships
+                WHERE (sender_id = ? AND receiver_id = ?)
+                   OR (sender_id = ? AND receiver_id = ?)
+                """,
+                (blocker_id, blocked_id, blocked_id, blocker_id),
+            )
+
+    def unblock_user(self, blocker_id: str, blocked_id: str) -> bool:
+        """Remove a block created by the requesting account.
+
+        Args:
+            blocker_id: Identifier of the blocking account.
+            blocked_id: Identifier of the blocked account.
+
+        Returns:
+            True if the block was removed, otherwise False.
+        """
+        with closing(self._connect()) as connection, connection:
+            cursor = connection.execute(
+                """
+                DELETE FROM blocked_contacts
+                WHERE blocker_id = ? AND blocked_id = ?
+                """,
+                (blocker_id, blocked_id),
+            )
+
+            return cursor.rowcount == 1
+
+    def get_blocked_users(self, user_id: str) -> list[sqlite3.Row]:
+        """Retrieve the accounts blocked by the requesting user.
+
+        Args:
+            user_id: Identifier of the requesting account.
+
+        Returns:
+            Blocked account identifiers and public names.
+        """
+        with closing(self._connect()) as connection:
+            return connection.execute(
+                """
+                SELECT u.user_id, u.username, u.display_name
+                FROM blocked_contacts AS b
+                JOIN users AS u ON u.user_id = b.blocked_id
+                WHERE b.blocker_id = ?
+                ORDER BY u.username COLLATE NOCASE
+                """,
+                (user_id,),
+            ).fetchall()

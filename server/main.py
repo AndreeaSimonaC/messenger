@@ -266,6 +266,35 @@ def _process_contact_request(
             "friends": friends,
         }
 
+    if message_type == "remove_contact":
+        contacts.remove_contact(
+            user_id, _read_text(message, "contact_id"),
+        )
+
+        return {"type": "remove_contact_success"}
+
+    if message_type == "block_contact":
+        contacts.block_contact(
+            user_id, _read_text(message, "contact_id"),
+        )
+
+        return {"type": "block_contact_success"}
+
+    if message_type == "unblock_contact":
+        contacts.unblock_contact(
+            user_id, _read_text(message, "contact_id"),
+        )
+
+        return {"type": "unblock_contact_success"}
+
+    if message_type == "get_blocked_contacts":
+        blocked = contacts.get_blocked_contacts(user_id)
+
+        return {
+            "type": "blocked_contacts_success",
+            "contacts": blocked,
+        }
+
     raise ContactError("Unsupported contact request.")
 
 
@@ -331,6 +360,10 @@ def handle_client(connection: socket.socket, address: tuple[str, int],
                             "get_friend_requests",
                             "respond_friend_request",
                             "get_friends",
+                            "remove_contact",
+                            "block_contact",
+                            "unblock_contact",
+                            "get_blocked_contacts",
                         ):
                             response = _process_contact_request(
                                 message, contacts, session,

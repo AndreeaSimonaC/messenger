@@ -3,7 +3,7 @@
 import re
 import sqlite3
 
-from server.database import Database
+from server.database import BlockedContactError, Database
 from server.session_registry import SessionRegistry
 
 
@@ -54,6 +54,9 @@ class ContactService:
         if user is None:
             raise ContactError("Port2K ID not found.")
 
+        if self._database.is_blocked_between(user_id, user["user_id"]):
+            raise ContactError("Port2K ID not found.")
+
         if user["user_id"] == user_id:
             raise ContactError("You cannot add yourself.")
 
@@ -97,6 +100,9 @@ class ContactService:
         if self._database.get_user_by_id(receiver_id) is None:
             raise ContactError("Contact not found.")
 
+        if self._database.is_blocked_between(sender_id, receiver_id):
+            raise ContactError("Contact unavailable.")
+
         friendship = self._database.get_friendship_between(
             sender_id, receiver_id,
         )
@@ -108,6 +114,8 @@ class ContactService:
             return self._database.create_friend_request(
                 sender_id, receiver_id,
             )
+        except BlockedContactError as error:
+            raise ContactError("Contact unavailable.") from error
         except sqlite3.IntegrityError as error:
             friendship = self._database.get_friendship_between(
                 sender_id, receiver_id,
@@ -233,3 +241,63 @@ class ContactService:
             return status
 
         return "Offline"
+
+    def remove_contact(self, user_id: str, friend_id: str) -> None:
+        """Remove an accepted friendship.
+
+        Args:
+            user_id: Identifier of the authenticated account.
+            friend_id: Identifier of the selected friend.
+
+        Raises:
+            ContactError: If the friendship cannot be removed.
+        """
+        if not self._database.remove_friend(user_id, friend_id):
+            raise ContactError("Friendship not found.")
+
+    def block_contact(self, user_id: str, blocked_id: str) -> None:
+        """Prevent future interactions with an account.
+
+        Args:
+            user_id: Identifier of the authenticated account.
+            blocked_id: Identifier of the account to block.
+
+        Raises:
+            ContactError: If the selected account is invalid.
+        """
+        if user_id == blocked_id:
+            raise ContactError("You cannot block yourself.")
+
+        if self._database.get_user_by_id(blocked_id) is None:
+            raise ContactError("Contact not found.")
+
+        self._database.block_user(user_id, blocked_id)
+
+    def unblock_contact(self, user_id: str, blocked_id: str) -> None:
+        """Remove a block created by the authenticated account.
+
+        Args:
+            user_id: Identifier of the authenticated account.
+            blocked_id: Identifier of the blocked account.
+
+        Raises:
+            ContactError: If the block cannot be removed.
+        """
+        if not self._database.unblock_user(user_id, blocked_id):
+            raise ContactError("Blocked contact not found.")
+
+    def get_blocked_contacts(
+        self, user_id: str,
+    ) -> list[dict[str, str]]:
+        """Retrieve the authenticated user's blocked contact list.
+
+        Args:
+            user_id: Identifier of the authenticated account.
+
+        Returns:
+            List of blocked accounts and public names.
+        """
+        return [
+            dict(user)
+            for user in self._database.get_blocked_users(user_id)
+        ]

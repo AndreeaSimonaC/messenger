@@ -555,3 +555,95 @@ class MessengerClient:
         self.user.update(updated)
 
         return self.user.copy()
+
+    def remove_contact(self, contact_id: str) -> None:
+        """Remove an accepted friend from the current account.
+
+        Args:
+            contact_id: Permanent identifier of the selected friend.
+
+        Raises:
+            RequestError: If the server rejects the operation.
+            ValueError: If the server response is invalid.
+            OSError: If communication fails.
+        """
+        self._request({
+            "type": "remove_contact",
+            "contact_id": contact_id,
+        }, "remove_contact_success")
+
+    def block_contact(self, contact_id: str) -> None:
+        """Block a contact through the Port2K server.
+
+        Args:
+            contact_id: Permanent identifier of the selected account.
+
+        Raises:
+            RequestError: If the server rejects the operation.
+            ValueError: If the server response is invalid.
+            OSError: If communication fails.
+        """
+        self._request({
+            "type": "block_contact",
+            "contact_id": contact_id,
+        }, "block_contact_success")
+
+    def unblock_contact(self, contact_id: str) -> None:
+        """Remove a contact block through the Port2K server.
+
+        Args:
+            contact_id: Permanent identifier of the blocked account.
+
+        Raises:
+            RequestError: If the server rejects the operation.
+            ValueError: If the server response is invalid.
+            OSError: If communication fails.
+        """
+        self._request({
+            "type": "unblock_contact",
+            "contact_id": contact_id,
+        }, "unblock_contact_success")
+
+    def get_blocked_contacts(self) -> list[dict[str, str]]:
+        """Retrieve the authenticated account's blocked contact list.
+
+        Returns:
+            List of validated blocked contact profiles.
+
+        Raises:
+            RequestError: If the server rejects the operation.
+            ValueError: If the response contains invalid profiles.
+            OSError: If communication fails.
+        """
+        response = self._request(
+            {"type": "get_blocked_contacts"},
+            "blocked_contacts_success",
+        )
+
+        contacts = response.get("contacts")
+
+        if not isinstance(contacts, list):
+            self._close()
+            raise ValueError("Invalid blocked contact list.")
+
+        profiles: list[dict[str, str]] = []
+
+        for contact in contacts:
+            if not isinstance(contact, dict):
+                self._close()
+                raise ValueError("Invalid blocked contact profile.")
+
+            profile: dict[str, str] = {}
+
+            for field in ("user_id", "username", "display_name"):
+                value = contact.get(field)
+
+                if not isinstance(value, str):
+                    self._close()
+                    raise ValueError("Invalid blocked contact profile.")
+
+                profile[field] = value
+
+            profiles.append(profile)
+
+        return profiles

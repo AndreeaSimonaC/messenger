@@ -2,7 +2,7 @@
 
 from html import escape
 
-from PySide6.QtCore import QSize, Qt, Signal
+from PySide6.QtCore import QPoint, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import (
     QComboBox,
@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QMainWindow,
+    QMenu,
     QMessageBox,
     QPushButton,
     QStyle,
@@ -112,6 +113,8 @@ class BuddyListWindow(QMainWindow):
         status_change_requested: Request a presence status update.
         status_message_requested: Request a personal message update.
         profile_requested: Request the public profile editor.
+        contact_operation_requested: Request a contact operation.
+        blocked_contacts_requested: Request the blocked contact dialog.
     """
 
     logout_requested = Signal()
@@ -120,6 +123,8 @@ class BuddyListWindow(QMainWindow):
     status_change_requested = Signal(str)
     status_message_requested = Signal(str)
     profile_requested = Signal()
+    contact_operation_requested = Signal(str, str)
+    blocked_contacts_requested = Signal()
 
     def __init__(self) -> None:
         """Initialize the buddy list window."""
@@ -306,6 +311,13 @@ class BuddyListWindow(QMainWindow):
 
         self.contacts.itemDoubleClicked.connect(self._open_contact)
 
+        self.contacts.setContextMenuPolicy(
+            Qt.ContextMenuPolicy.CustomContextMenu,
+        )
+        self.contacts.customContextMenuRequested.connect(
+            self._show_contact_menu,
+        )
+
         return self.contacts
 
     def _populate_preview_contacts(self) -> None:
@@ -463,6 +475,10 @@ class BuddyListWindow(QMainWindow):
         contacts = self.menuBar().addMenu("Contacts")
         contacts.addAction(
             "Add a Contact", self.add_contact_requested.emit,
+        )
+
+        contacts.addAction(
+            "Blocked Contacts", self.blocked_contacts_requested.emit,
         )
 
         self.requests_action = contacts.addAction(
@@ -834,3 +850,137 @@ class BuddyListWindow(QMainWindow):
         self.avatar_button.setIcon(QIcon(
             avatar_pixmap(user.get("avatar", ""), 64)
         ))
+
+    def _show_contact_menu(self, position: QPoint) -> None:
+        """Display actions for the selected authenticated contact.
+
+        Args:
+            position: Context menu position in the contact tree.
+        """
+        if not self._authenticated:
+            return
+
+        item = self.contacts.itemAt(position)
+
+        if item is None:
+            return
+
+        contact_id = item.data(0, USER_ID_ROLE)
+
+        if not isinstance(contact_id, str):
+            return
+
+        friend = next(
+            (
+                contact.copy()
+                for contact in self._friends or []
+                if contact["user_id"] == contact_id
+            ),
+            None,
+        )
+
+        if friend is None:
+            return
+
+        menu = QMenu(self)
+
+        message_action = menu.addAction("Send Message")
+        profile_action = menu.addAction("View Profile")
+
+        menu.addSeparator()
+
+        remove_action = menu.addAction("Remove Contact")
+        block_action = menu.addAction("Block Contact")
+
+        selected = menu.exec(
+            self.contacts.viewport().mapToGlobal(position),
+        )
+
+        if selected == message_action:
+            QMessageBox.information(
+                self, "Chat",
+                "Chat windows will be available in Phase 2.",
+            )
+
+        elif selected == profile_action:
+            self._show_contact_profile(friend)
+
+        elif selected == remove_action:
+            self._confirm_contact_operation(
+                "remove_contact", friend,
+            )
+
+        elif selected == block_action:
+            self._confirm_contact_operation(
+                "block_contact", friend,
+            )
+
+    def _show_contact_profile(self, friend: dict[str, str]) -> None:
+        """Display the selected contact's public profile.
+
+        Args:
+            friend: Public profile of the selected contact.
+        """
+        dialog = QMessageBox(self)
+        dialog.setWindowTitle("Contact Profile")
+        dialog.setTextFormat(Qt.TextFormat.PlainText)
+
+        dialog.setIconPixmap(
+            avatar_pixmap(friend.get("avatar", ""), 96),
+        )
+
+        dialog.setText(friend["display_name"])
+
+        details = (
+            f"Port2K ID: {friend['username']}\n"
+            f"Status: {friend['status']}"
+        )
+
+        message = friend.get("status_message", "")
+
+        if message:
+            details += f"\n\n{message}"
+
+        dialog.setInformativeText(details)
+        dialog.setStandardButtons(QMessageBox.StandardButton.Ok)
+        dialog.exec()
+
+    def _confirm_contact_operation(
+        self, operation: str, friend: dict[str, str],
+    ) -> None:
+        """Confirm removal or blocking of a selected contact.
+
+        Args:
+            operation: Requested contact management operation.
+            friend: Public profile of the selected contact.
+        """
+        username = friend["username"]
+
+        if operation == "remove_contact":
+            title = "Remove Contact"
+            text = (
+                f"Remove {username} from your contacts?\n\n"
+                "You can add each other again later."
+            )
+        else:
+            title = "Block Contact"
+            text = (
+                f"Block {username}?\n\n"
+                "This removes the friendship and prevents "
+                "new friend requests."
+            )
+
+        answer = QMessageBox.question(
+            self, title, text,
+            QMessageBox.StandardButton.Yes
+            | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+
+        if (
+            answer == QMessageBox.StandardButton.Yes
+            and self._authenticated
+        ):
+            self.contact_operation_requested.emit(
+                operation, friend["user_id"],
+            )

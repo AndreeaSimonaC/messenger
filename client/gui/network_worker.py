@@ -22,6 +22,8 @@ class NetworkWorker(QObject):
         status_succeeded: Emit the confirmed presence status.
         status_message_succeeded: Emit the confirmed message.
         profile_succeeded: Emit the updated user profile.
+        contact_operation_succeeded: Confirm a contact operation.
+        blocked_contacts_received: Emit the blocked contact list.
         failed: Emit the failed operation and its error message.
         connection_lost: Notify the GUI of a lost connection.
     """
@@ -37,6 +39,8 @@ class NetworkWorker(QObject):
     status_succeeded = Signal(str)
     status_message_succeeded = Signal(str)
     profile_succeeded = Signal(dict)
+    contact_operation_succeeded = Signal(str, str)
+    blocked_contacts_received = Signal(list)
     failed = Signal(str, str)
     connection_lost = Signal()
 
@@ -286,3 +290,58 @@ class NetworkWorker(QObject):
             return
 
         self.profile_succeeded.emit(profile)
+
+    @Slot(str, str)
+    def manage_contact(self, operation: str, contact_id: str) -> None:
+        """Perform a contact management operation.
+
+        Args:
+            operation: Requested remove, block or unblock operation.
+            contact_id: Permanent identifier of the selected account.
+        """
+        try:
+            if operation == "remove_contact":
+                self._client.remove_contact(contact_id)
+
+            elif operation == "block_contact":
+                self._client.block_contact(contact_id)
+
+            elif operation == "unblock_contact":
+                self._client.unblock_contact(contact_id)
+
+            else:
+                raise RequestError("Unsupported contact operation.")
+
+        except RequestError as error:
+            self.failed.emit(operation, str(error))
+            return
+        except (OSError, ValueError):
+            self._handle_connection_loss()
+            return
+
+        self.contact_operation_succeeded.emit(
+            operation, contact_id,
+        )
+
+        self.refresh_friends()
+        self.refresh_friend_requests()
+
+        if operation in ("block_contact", "unblock_contact"):
+            self.refresh_blocked_contacts()
+
+    @Slot()
+    def refresh_blocked_contacts(self) -> None:
+        """Retrieve the authenticated account's blocked contacts."""
+        if self._client.user is None:
+            return
+
+        try:
+            contacts = self._client.get_blocked_contacts()
+        except RequestError as error:
+            self.failed.emit("blocked_contacts", str(error))
+            return
+        except (OSError, ValueError):
+            self._handle_connection_loss()
+            return
+
+        self.blocked_contacts_received.emit(contacts)
