@@ -8,6 +8,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from shared.avatar import MAX_ENCODED_LENGTH
+from shared.message_validation import validate_message
 from shared.protocol import receive_message, send_message
 from shared.tls import CERT_PATH, create_client_context
 
@@ -686,6 +687,17 @@ class MessengerClient:
         ):
             raise ValueError("Invalid server event.")
 
+        if event == "message_received":
+            validated = validate_message(data)
+
+            if (
+                self.user is None
+                or validated["recipient_id"] != self.user["user_id"]
+            ):
+                raise ValueError("Unexpected message recipient.")
+
+            message = {**message, "data": validated}
+
         if len(self._events) >= MAX_PENDING_EVENTS:
             raise ValueError("Incoming event queue is full.")
 
@@ -756,25 +768,11 @@ class MessengerClient:
             "content": content,
         }, "message_success")
 
-        message = response.get("message")
-
-        if not isinstance(message, dict):
+        try:
+            result = validate_message(response.get("message"))
+        except ValueError:
             self._close()
-            raise ValueError("Invalid message response.")
-
-        result: dict[str, str] = {}
-
-        for field in (
-            "message_id", "sender_id", "recipient_id",
-            "timestamp", "content",
-        ):
-            value = message.get(field)
-
-            if not isinstance(value, str):
-                self._close()
-                raise ValueError("Invalid message metadata.")
-
-            result[field] = value
+            raise
 
         if (
             self.user is None

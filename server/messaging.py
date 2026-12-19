@@ -1,13 +1,15 @@
 """Validate and route real-time messages between accounts."""
 
 from datetime import datetime, timezone
-from uuid import UUID, uuid4
+from uuid import uuid4
 
 from server.client_registry import ClientRegistry
 from server.contacts import ContactService
 from server.session_registry import SessionRegistry
-
-MAX_TEXT_LENGTH = 4000
+from shared.message_validation import (
+    validate_content,
+    validate_identifier,
+)
 
 
 class MessagingError(ValueError):
@@ -39,19 +41,14 @@ def route_message(
         MessagingError: If the message cannot be routed.
     """
     try:
-        if str(UUID(recipient_id)) != recipient_id:
-            raise ValueError("Invalid UUID.")
+        validate_identifier(sender_id, "sender ID")
+        validate_identifier(recipient_id, "recipient ID")
+        validate_content(content)
     except ValueError as error:
-        raise MessagingError("Invalid recipient ID.") from error
+        raise MessagingError(str(error)) from error
 
     if sender_id == recipient_id:
         raise MessagingError("You cannot message yourself.")
-
-    if not content.strip():
-        raise MessagingError("Message cannot be empty.")
-
-    if len(content) > MAX_TEXT_LENGTH:
-        raise MessagingError("Message is too long.")
 
     if not contacts.can_message(sender_id, recipient_id):
         raise MessagingError("Contact unavailable.")

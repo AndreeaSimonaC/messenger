@@ -209,6 +209,21 @@ class PhaseOneTests(unittest.TestCase):
                         friendship_id, True,
                     )
 
+                    with self.assertRaisesRegex(
+                        RequestError, "Unexpected message fields",
+                    ):
+                        clients[0]._request({
+                            "type": "send_message",
+                            "recipient_id": friend_id,
+                            "sender_id": friend_id,
+                            "content": "Fake sender",
+                        }, "message_success")
+
+                    with self.assertRaisesRegex(
+                        RequestError, "Invalid recipient ID",
+                    ):
+                        clients[0].send_message("invalid", "Hello")
+
                     sent = clients[0].send_message(
                         friend_id, "Welcome back, stranger!",
                     )

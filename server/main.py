@@ -411,6 +411,16 @@ def handle_client(connection: socket.socket, address: tuple[str, int],
                                     "Not signed in.",
                                 )
 
+                            allowed_fields = {
+                                "type", "request_id",
+                                "recipient_id", "content",
+                            }
+
+                            if set(message) - allowed_fields:
+                                raise MessagingError(
+                                    "Unexpected message fields.",
+                                )
+
                             sent = route_message(
                                 session["user_id"],
                                 _read_text(message, "recipient_id"),
