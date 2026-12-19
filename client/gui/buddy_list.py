@@ -125,6 +125,7 @@ class BuddyListWindow(QMainWindow):
     profile_requested = Signal()
     contact_operation_requested = Signal(str, str)
     blocked_contacts_requested = Signal()
+    conversation_requested = Signal(str)
 
     def __init__(self) -> None:
         """Initialize the buddy list window."""
@@ -286,6 +287,10 @@ class BuddyListWindow(QMainWindow):
                 button.clicked.connect(
                     self.add_contact_requested.emit,
                 )
+            elif name == "IM":
+                button.setToolTip("Send a message")
+                button.clicked.connect(self._open_selected_contact)
+
             else:
                 button.setToolTip(f"{name} - coming soon")
                 button.clicked.connect(self._show_feature_notice)
@@ -490,7 +495,7 @@ class BuddyListWindow(QMainWindow):
         contacts.addAction("Collapse All", self.contacts.collapseAll)
 
         actions = self.menuBar().addMenu("Actions")
-        actions.addAction("Send Message", self._show_feature_notice)
+        actions.addAction("Send Message", self._open_selected_contact)
         actions.addAction("Games", self._show_feature_notice)
         actions.addAction("Change Skin", self._show_feature_notice)
 
@@ -573,21 +578,26 @@ class BuddyListWindow(QMainWindow):
         self.status_change_requested.emit(status)
 
     def _open_contact(self, item: QTreeWidgetItem, column: int) -> None:
-        """Open a placeholder conversation for a selected contact.
+        """Request a conversation with the selected contact.
 
         Args:
             item: Selected contact tree item.
             column: Activated item column.
         """
-        name = item.data(column, NAME_ROLE)
-
-        if not name:
+        if not self._authenticated:
             return
 
-        QMessageBox.information(
-            self, f"Chat with {name}",
-            "Chat windows will be available in Phase 2.",
-        )
+        contact_id = item.data(column, USER_ID_ROLE)
+
+        if isinstance(contact_id, str):
+            self.conversation_requested.emit(contact_id)
+
+    def _open_selected_contact(self) -> None:
+        """Request a conversation with the selected tree item."""
+        item = self.contacts.currentItem()
+
+        if item is not None:
+            self._open_contact(item, 0)
 
     def _show_feature_notice(self) -> None:
         """Display a notice for an upcoming feature."""
@@ -897,10 +907,7 @@ class BuddyListWindow(QMainWindow):
         )
 
         if selected == message_action:
-            QMessageBox.information(
-                self, "Chat",
-                "Chat windows will be available in Phase 2.",
-            )
+            self.conversation_requested.emit(contact_id)
 
         elif selected == profile_action:
             self._show_contact_profile(friend)

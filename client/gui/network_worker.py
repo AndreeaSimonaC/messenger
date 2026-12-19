@@ -45,6 +45,8 @@ class NetworkWorker(QObject):
     blocked_contacts_received = Signal(list)
     failed = Signal(str, str)
     connection_lost = Signal()
+    message_sent = Signal(dict)
+    message_failed = Signal(str, str)
     event_received = Signal(dict)
 
     def __init__(self) -> None:
@@ -372,3 +374,26 @@ class NetworkWorker(QObject):
 
         for event in events:
             self.event_received.emit(event)
+
+    @Slot(str, str)
+    def send_message(self, recipient_id: str, content: str) -> None:
+        """Send a text message through the network client.
+
+        Args:
+            recipient_id: Permanent identifier of the recipient.
+            content: Message content.
+        """
+        if self._client.user is None:
+            self.message_failed.emit(recipient_id, "Not signed in.")
+            return
+
+        try:
+            message = self._client.send_message(recipient_id, content)
+        except RequestError as error:
+            self.message_failed.emit(recipient_id, str(error))
+            return
+        except (OSError, ValueError):
+            self._handle_connection_loss()
+            return
+
+        self.message_sent.emit(message)
