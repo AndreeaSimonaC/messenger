@@ -160,7 +160,7 @@ class PresenceTests(unittest.TestCase):
             {
                 "friendship_id", "user_id",
                 "username", "display_name", "status",
-                "status_message",
+                "status_message", "avatar",
             },
         )
 

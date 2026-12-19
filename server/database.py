@@ -45,7 +45,8 @@ class Database:
                     email TEXT COLLATE NOCASE UNIQUE NOT NULL,
                     password_hash TEXT NOT NULL,
                     created_at TEXT NOT NULL,
-                    status_message TEXT NOT NULL DEFAULT ''
+                    status_message TEXT NOT NULL DEFAULT '',
+                    avatar TEXT NOT NULL DEFAULT ''
                 )
             """)
 
@@ -54,6 +55,13 @@ class Database:
                 connection.execute(
                     "ALTER TABLE users ADD COLUMN "
                     "status_message TEXT NOT NULL DEFAULT ''"
+                )
+
+            columns = connection.execute("PRAGMA table_info(users)")
+            if not any(row["name"] == "avatar" for row in columns):
+                connection.execute(
+                    "ALTER TABLE users ADD COLUMN "
+                    "avatar TEXT NOT NULL DEFAULT ''"
                 )
 
             connection.execute("""
@@ -304,7 +312,8 @@ class Database:
             return connection.execute(
                 """
                 SELECT f.friendship_id, u.user_id,
-                       u.username, u.display_name, u.status_message
+                       u.username, u.display_name,
+                       u.status_message, u.avatar
                 FROM friendships AS f
                 JOIN users AS u ON u.user_id = CASE
                     WHEN f.sender_id = ? THEN f.receiver_id
@@ -356,6 +365,31 @@ class Database:
             cursor = connection.execute(
                 "UPDATE users SET status_message = ? WHERE user_id = ?",
                 (message, user_id),
+            )
+
+            return cursor.rowcount == 1
+
+    def update_profile(
+        self, user_id: str, display_name: str, avatar: str,
+    ) -> bool:
+        """Update the public profile of an existing account.
+
+        Args:
+            user_id: Permanent identifier of the account.
+            display_name: Validated public display name.
+            avatar: Validated Base64 avatar or an empty string.
+
+        Returns:
+            True if the account was updated, otherwise False.
+        """
+        with closing(self._connect()) as connection, connection:
+            cursor = connection.execute(
+                """
+                UPDATE users
+                SET display_name = ?, avatar = ?
+                WHERE user_id = ?
+                """,
+                (display_name, avatar, user_id),
             )
 
             return cursor.rowcount == 1

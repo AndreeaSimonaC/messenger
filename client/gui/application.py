@@ -10,6 +10,7 @@ from client.gui.buddy_list import BuddyListWindow
 from client.gui.friend_requests_window import FriendRequestsWindow
 from client.gui.login_window import LoginWindow
 from client.gui.network_worker import NetworkWorker
+from client.gui.profile_dialog import ProfileDialog
 from client.gui.signup_window import SignupWindow
 from client.gui.theme import apply_theme
 
@@ -26,6 +27,7 @@ class ApplicationController(QObject):
     friend_response_requested = Signal(str, bool)
     status_requested = Signal(str)
     status_message_requested = Signal(str)
+    profile_requested = Signal(str, str)
 
     def __init__(self) -> None:
         """Initialize application windows and connect signals."""
@@ -34,6 +36,8 @@ class ApplicationController(QObject):
         self.login = LoginWindow()
         self.signup = SignupWindow()
         self.buddy_list = BuddyListWindow()
+        self.edit_profile = ProfileDialog(self.buddy_list)
+        self._profile: dict[str, str] | None = None
         self.add_contact = AddContactWindow(self.buddy_list)
         self.friend_requests = FriendRequestsWindow(self.buddy_list)
 
@@ -48,6 +52,8 @@ class ApplicationController(QObject):
         self.signup.signup_requested.connect(self.handle_signup)
 
         self.buddy_list.logout_requested.connect(self.handle_logout)
+        self.buddy_list.profile_requested.connect(self.show_profile)
+        self.edit_profile.save_requested.connect(self.handle_profile)
         self.buddy_list.add_contact_requested.connect(self.show_add_contact)
         self.buddy_list.friend_requests_requested.connect(
             self.show_friend_requests,
@@ -88,6 +94,7 @@ class ApplicationController(QObject):
             self._worker.respond_friend_request,
         )
         self.status_requested.connect(self._worker.set_status)
+        self.profile_requested.connect(self._worker.update_profile)
         self.status_message_requested.connect(
             self._worker.set_status_message,
         )
@@ -107,6 +114,7 @@ class ApplicationController(QObject):
         )
         self._worker.friends_received.connect(self._update_friends)
         self._worker.status_succeeded.connect(self._status_success)
+        self._worker.profile_succeeded.connect(self._profile_success)
         self._worker.status_message_succeeded.connect(
             self._status_message_success,
         )
@@ -127,6 +135,10 @@ class ApplicationController(QObject):
         self.add_contact.reject()
         self.friend_requests.reset()
         self.friend_requests.reject()
+
+        self._profile = None
+        self.edit_profile.set_busy(False)
+        self.edit_profile.reject()
 
         self._pending_requests.clear()
         self.buddy_list.set_request_count(0)
@@ -194,6 +206,29 @@ class ApplicationController(QObject):
         self.friend_requests.open()
         self.friend_requests_requested.emit()
 
+    @Slot()
+    def show_profile(self) -> None:
+        """Display the authenticated user's profile editor."""
+        if not self._signed_in or self._profile is None:
+            return
+
+        if self.edit_profile.isVisible():
+            return
+
+        self.edit_profile.load_profile(self._profile)
+        self.edit_profile.open()
+
+    @Slot(str, str)
+    def handle_profile(self, display_name: str, avatar: str) -> None:
+        """Forward a public profile update to the network worker.
+
+        Args:
+            display_name: Requested public display name.
+            avatar: Requested Base64 avatar.
+        """
+        if self._signed_in:
+            self.profile_requested.emit(display_name, avatar)
+
     def handle_login(self, username: str, password: str,
                      invisible: bool) -> None:
         """Forward a login request to the network worker.
@@ -256,6 +291,7 @@ class ApplicationController(QObject):
             user: Authenticated user profile.
         """
         self._signed_in = True
+        self._profile = user.copy()
 
         self.login.set_busy(False)
         self.login.remember_username(user["username"])
@@ -362,6 +398,26 @@ class ApplicationController(QObject):
         if self._signed_in:
             self.buddy_list.set_confirmed_message(message)
 
+    @Slot(dict)
+    def _profile_success(self, user: dict[str, str]) -> None:
+        """Display the public profile confirmed by the server.
+
+        Args:
+            user: Updated authenticated user profile.
+        """
+        if not self._signed_in:
+            return
+
+        self._profile = user.copy()
+        self.buddy_list.update_profile_display(user)
+
+        self.edit_profile.set_busy(False)
+        self.edit_profile.accept()
+
+        self.buddy_list.statusBar().showMessage(
+            "Profile updated successfully.", 3000,
+        )
+
     @Slot()
     def _logout_success(self) -> None:
         """Return to the login window after signing out."""
@@ -425,6 +481,10 @@ class ApplicationController(QObject):
         elif operation == "set_status_message":
             if self._signed_in:
                 self.buddy_list.show_status_message_error(message)
+
+        elif operation == "update_profile":
+            if self._signed_in:
+                self.edit_profile.show_error(message)
 
     @Slot()
     def shutdown(self) -> None:

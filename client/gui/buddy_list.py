@@ -21,7 +21,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from client.gui.theme import ICON_PATH, create_logo
+from client.gui.profile_dialog import avatar_pixmap
+from client.gui.theme import create_logo
 
 STATUS_COLORS = {
     "Available": "#79BD26",
@@ -71,6 +72,36 @@ def create_status_icon(status: str, size: int = 18) -> QIcon:
     return icon
 
 
+def create_friend_icon(avatar: str, status: str) -> QIcon:
+    """Combine a contact avatar with its presence indicator.
+
+    Args:
+        avatar: Base64 contact avatar.
+        status: Public contact presence status.
+
+    Returns:
+        Contact icon containing the avatar and presence indicator.
+    """
+    pixmap = QPixmap(36, 36)
+    pixmap.fill(Qt.GlobalColor.transparent)
+
+    image = avatar_pixmap(avatar, 32)
+    indicator = create_status_icon(status, 12).pixmap(12, 12)
+
+    painter = QPainter(pixmap)
+
+    painter.drawPixmap(
+        (36 - image.width()) // 2,
+        (36 - image.height()) // 2,
+        image,
+    )
+
+    painter.drawPixmap(24, 24, indicator)
+    painter.end()
+
+    return QIcon(pixmap)
+
+
 class BuddyListWindow(QMainWindow):
     """Display the user profile, presence and contact list.
 
@@ -80,6 +111,7 @@ class BuddyListWindow(QMainWindow):
         friend_requests_requested: Request incoming friend requests.
         status_change_requested: Request a presence status update.
         status_message_requested: Request a personal message update.
+        profile_requested: Request the public profile editor.
     """
 
     logout_requested = Signal()
@@ -87,6 +119,7 @@ class BuddyListWindow(QMainWindow):
     friend_requests_requested = Signal()
     status_change_requested = Signal(str)
     status_message_requested = Signal(str)
+    profile_requested = Signal()
 
     def __init__(self) -> None:
         """Initialize the buddy list window."""
@@ -168,23 +201,16 @@ class BuddyListWindow(QMainWindow):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(10)
 
-        avatar = QLabel()
-        avatar.setObjectName("profileAvatar")
-        avatar.setFixedSize(72, 72)
-        avatar.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.avatar_button = QPushButton()
+        self.avatar_button.setObjectName("profileAvatar")
+        self.avatar_button.setFixedSize(72, 72)
+        self.avatar_button.setIconSize(QSize(64, 64))
+        self.avatar_button.setIcon(QIcon(avatar_pixmap("", 64)))
+        self.avatar_button.setToolTip("Edit My Profile")
+        self.avatar_button.setEnabled(False)
+        self.avatar_button.clicked.connect(self.profile_requested.emit)
 
-        pixmap = QPixmap(str(ICON_PATH))
-
-        if pixmap.isNull():
-            avatar.setText("Guest")
-        else:
-            avatar.setPixmap(pixmap.scaled(
-                64, 64,
-                Qt.AspectRatioMode.KeepAspectRatio,
-                Qt.TransformationMode.SmoothTransformation,
-            ))
-
-        layout.addWidget(avatar)
+        layout.addWidget(self.avatar_button)
 
         profile = QVBoxLayout()
         profile.setSpacing(4)
@@ -273,7 +299,7 @@ class BuddyListWindow(QMainWindow):
         self.contacts.setObjectName("contactTree")
         self.contacts.setHeaderHidden(True)
         self.contacts.setIndentation(15)
-        self.contacts.setIconSize(QSize(18, 18))
+        self.contacts.setIconSize(QSize(36, 36))
         self.contacts.setAnimated(True)
 
         self._populate_preview_contacts()
@@ -374,7 +400,9 @@ class BuddyListWindow(QMainWindow):
 
         item = QTreeWidgetItem(group, [text])
 
-        item.setIcon(0, create_status_icon(status))
+        item.setIcon(
+            0, create_friend_icon(friend.get("avatar", ""), status),
+        )
         item.setSizeHint(0, QSize(0, 60 if message else 42))
 
         item.setData(0, NAME_ROLE, name)
@@ -424,6 +452,10 @@ class BuddyListWindow(QMainWindow):
     def _create_menu(self) -> None:
         """Create the messenger menu bar."""
         messenger = self.menuBar().addMenu("Messenger")
+        messenger.addAction(
+            "Edit My Profile", self.profile_requested.emit,
+        )
+        messenger.addSeparator()
         messenger.addAction("Sign Out", self.logout_requested.emit)
         messenger.addSeparator()
         messenger.addAction("Exit", self.close)
@@ -580,8 +612,8 @@ class BuddyListWindow(QMainWindow):
         self._confirmed_status = user["status"]
 
         self.setWindowTitle("Port2K Messenger")
-        self.display_name.setText(user["display_name"])
-        self.display_name.setToolTip(user["username"])
+        self.update_profile_display(user)
+        self.avatar_button.setEnabled(True)
 
         self._configure_status(self._confirmed_status)
         self.status.setEnabled(True)
@@ -606,6 +638,9 @@ class BuddyListWindow(QMainWindow):
         self._confirmed_status = "Offline"
 
         self.setWindowTitle("Port2K Messenger - Preview")
+        self.avatar_button.setIcon(QIcon(avatar_pixmap("", 64)))
+        self.avatar_button.setEnabled(False)
+
         self.display_name.setText("Guest")
         self.display_name.setToolTip("")
 
@@ -735,6 +770,9 @@ class BuddyListWindow(QMainWindow):
         self.status_message.clear()
         self.status_message.setEnabled(False)
 
+        self.avatar_button.setIcon(QIcon(avatar_pixmap("", 64)))
+        self.avatar_button.setEnabled(False)
+
         self.statusBar().showMessage("Not connected")
 
     def _submit_status_message(self) -> None:
@@ -783,3 +821,16 @@ class BuddyListWindow(QMainWindow):
         self.status_message.setEnabled(self._authenticated)
 
         self.statusBar().showMessage(message)
+
+    def update_profile_display(self, user: dict[str, str]) -> None:
+        """Update the current account's public profile display.
+
+        Args:
+            user: Authenticated user profile.
+        """
+        self.display_name.setText(user["display_name"])
+        self.display_name.setToolTip(user["username"])
+
+        self.avatar_button.setIcon(QIcon(
+            avatar_pixmap(user.get("avatar", ""), 64)
+        ))

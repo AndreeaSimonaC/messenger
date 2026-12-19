@@ -100,3 +100,26 @@ class SessionRegistry:
             session["status"] = status
 
             return True
+
+    def update_display_name(
+        self, user_id: str, client_id: str, display_name: str,
+    ) -> bool:
+        """Update the public name of an authenticated session.
+
+        Args:
+            user_id: Permanent identifier of the account.
+            client_id: Identifier of the owning connection.
+            display_name: Validated public display name.
+
+        Returns:
+            True if the session was updated, otherwise False.
+        """
+        with self._lock:
+            session = self._sessions.get(user_id)
+
+            if session is None or session["client_id"] != client_id:
+                return False
+
+            session["display_name"] = display_name
+
+            return True

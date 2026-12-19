@@ -3,6 +3,7 @@
 import socket
 from pathlib import Path
 
+from shared.avatar import MAX_ENCODED_LENGTH
 from shared.protocol import receive_message, send_message
 from shared.tls import CERT_PATH, create_client_context
 
@@ -188,7 +189,7 @@ class MessengerClient:
 
         for field in (
             "user_id", "username", "display_name", "status",
-            "status_message",
+            "status_message", "avatar",
         ):
             value = user.get(field)
 
@@ -197,6 +198,10 @@ class MessengerClient:
                 raise ValueError("Invalid user profile.")
 
             profile[field] = value
+
+        if len(profile["avatar"]) > MAX_ENCODED_LENGTH:
+            self._close()
+            raise ValueError("Invalid user avatar.")
 
         self.user = profile
         return profile.copy()
@@ -374,7 +379,7 @@ class MessengerClient:
             for field in (
                 "friendship_id", "user_id",
                 "username", "display_name", "status",
-                "status_message",
+                "status_message", "avatar",
             ):
                 value = friend.get(field)
 
@@ -389,6 +394,10 @@ class MessengerClient:
             ):
                 self._close()
                 raise ValueError("Invalid contact presence status.")
+
+            if len(profile["avatar"]) > MAX_ENCODED_LENGTH:
+                self._close()
+                raise ValueError("Invalid contact avatar.")
 
             profiles.append(profile)
 
@@ -490,3 +499,59 @@ class MessengerClient:
         self.user["status_message"] = updated
 
         return updated
+
+    def update_profile(
+        self, display_name: str, avatar: str,
+    ) -> dict[str, str]:
+        """Update the authenticated account's public profile.
+
+        Args:
+            display_name: Requested public display name.
+            avatar: Base64 avatar or an empty string.
+
+        Returns:
+            Updated authenticated user profile.
+
+        Raises:
+            RequestError: If the server rejects the update.
+            ValueError: If the returned profile is invalid.
+            OSError: If communication fails.
+        """
+        response = self._request({
+            "type": "update_profile",
+            "display_name": display_name,
+            "avatar": avatar,
+        }, "profile_success")
+
+        profile = response.get("profile")
+
+        if not isinstance(profile, dict) or self.user is None:
+            self._close()
+            raise ValueError("Invalid profile response.")
+
+        updated: dict[str, str] = {}
+
+        for field in (
+            "user_id", "username", "display_name",
+            "status_message", "avatar",
+        ):
+            value = profile.get(field)
+
+            if not isinstance(value, str):
+                self._close()
+                raise ValueError("Invalid profile response.")
+
+            updated[field] = value
+
+        if (
+            updated["user_id"] != self.user["user_id"]
+            or updated["username"] != self.user["username"]
+            or updated["display_name"] != display_name.strip()
+            or len(updated["avatar"]) > MAX_ENCODED_LENGTH
+        ):
+            self._close()
+            raise ValueError("Invalid profile response.")
+
+        self.user.update(updated)
+
+        return self.user.copy()

@@ -21,6 +21,7 @@ class NetworkWorker(QObject):
         friends_received: Emit the current friend list.
         status_succeeded: Emit the confirmed presence status.
         status_message_succeeded: Emit the confirmed message.
+        profile_succeeded: Emit the updated user profile.
         failed: Emit the failed operation and its error message.
         connection_lost: Notify the GUI of a lost connection.
     """
@@ -35,6 +36,7 @@ class NetworkWorker(QObject):
     friends_received = Signal(list)
     status_succeeded = Signal(str)
     status_message_succeeded = Signal(str)
+    profile_succeeded = Signal(dict)
     failed = Signal(str, str)
     connection_lost = Signal()
 
@@ -263,3 +265,24 @@ class NetworkWorker(QObject):
             return
 
         self.status_message_succeeded.emit(confirmed)
+
+    @Slot(str, str)
+    def update_profile(self, display_name: str, avatar: str) -> None:
+        """Update the public profile through the Port2K server.
+
+        Args:
+            display_name: Requested public display name.
+            avatar: Requested Base64 avatar.
+        """
+        try:
+            profile = self._client.update_profile(
+                display_name, avatar,
+            )
+        except RequestError as error:
+            self.failed.emit("update_profile", str(error))
+            return
+        except (OSError, ValueError):
+            self._handle_connection_loss()
+            return
+
+        self.profile_succeeded.emit(profile)

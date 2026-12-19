@@ -111,7 +111,7 @@ def _process_auth_request(
 
         user = auth.authenticate(username, password)
         limiter.reset(username)
-        status_message = auth.get_status_message(user["user_id"])
+        profile = auth.get_profile(user["user_id"])
 
         user["status"] = "Invisible" if invisible else "Available"
 
@@ -122,7 +122,7 @@ def _process_auth_request(
 
         return {
             "type": "login_success",
-            "user": {**session, "status_message": status_message},
+            "user": {**profile, "status": session["status"]},
         }
 
     if message_type == "set_status":
@@ -146,6 +146,28 @@ def _process_auth_request(
         return {
             "type": "status_success",
             "status": status,
+        }
+
+    if message_type == "update_profile":
+        if not session:
+            raise AuthenticationError("Not signed in.")
+
+        profile = auth.update_profile(
+            session["user_id"],
+            _read_text(message, "display_name"),
+            _read_text(message, "avatar"),
+        )
+
+        session["display_name"] = profile["display_name"]
+
+        if not sessions.update_display_name(
+            session["user_id"], client_id, profile["display_name"],
+        ):
+            raise AuthenticationError("Unable to update session.")
+
+        return {
+            "type": "profile_success",
+            "profile": profile,
         }
 
     if message_type == "set_status_message":
