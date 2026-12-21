@@ -76,15 +76,17 @@ be transmitted to the server.
 TLS remains responsible for protecting client-server
 communication.
 
-### Current Implementation
+### Cryptographic Identity Management
 
-The cryptographic utilities support key generation,
-shared key derivation, encryption and authenticated
-decryption.
+- Each account has an X25519 exchange key and an Ed25519 signing key.
+- Private keys are stored locally in encrypted PKCS8 PEM files.
+- Existing identities are reused across authenticated sessions.
+- Public keys are registered automatically during GUI sign-in.
+- The server stores public keys in SQLite and prevents identity replacement.
+- Only accepted, non-blocked contacts can retrieve public keys.
+- Public key responses are validated by the receiving client.
+- In-memory identity references are cleared on logout and disconnection.
+- Identity distribution is protected by TLS.
 
-Public key distribution, identity verification,
-secure key storage and messaging integration will
-be implemented in subsequent phases.
-
-End-to-end encryption is not yet active in the
-messaging system.
+End-to-end message encryption and independent identity verification
+will be implemented in subsequent phases.

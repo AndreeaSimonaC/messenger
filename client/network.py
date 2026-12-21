@@ -7,8 +7,10 @@ from collections import deque
 from pathlib import Path
 from uuid import uuid4
 
+from client.key_store import KEYS_DIR, ClientIdentity, KeyStore
 from shared.avatar import MAX_ENCODED_LENGTH
-from shared.message_validation import validate_message
+from shared.key_validation import validate_public_key
+from shared.message_validation import validate_identifier, validate_message
 from shared.protocol import receive_message, send_message
 from shared.tls import CERT_PATH, create_client_context
 
@@ -28,13 +30,20 @@ class MessengerClient:
         user: Authenticated user profile, or None if signed out.
     """
 
-    def __init__(self, cert_path: Path = CERT_PATH) -> None:
+    def __init__(
+        self,
+        cert_path: Path = CERT_PATH,
+        keys_dir: Path = KEYS_DIR,
+    ) -> None:
         """Initialize a disconnected client without an ID.
 
         Args:
             cert_path: Trusted server certificate path.
+            keys_dir: Directory for storing client keys.
         """
         self._cert_path = cert_path
+        self._keys_dir = keys_dir
+        self.identity: ClientIdentity | None = None
         self._socket: socket.socket | None = None
         self.client_id: str | None = None
         self.user: dict[str, str] | None = None
@@ -221,7 +230,76 @@ class MessengerClient:
 
         self.user = profile
         return profile.copy()
+    def register_public_keys(
+        self, identity: ClientIdentity,
+    ) -> None:
+        """Register the current account's public keys."""
+        if self.user is None:
+            raise ConnectionError("Not signed in.")
 
+        self._request({
+            "type": "register_public_keys",
+            **identity.public_keys(),
+        }, "register_public_keys_success")
+
+    def initialize_identity(self, password: str) -> None:
+        """Load and register the authenticated account's identity."""
+        if self.user is None:
+            raise ConnectionError("Not signed in.")
+
+        self.identity = None
+
+        try:
+            store = KeyStore(
+                self.user["user_id"], self._keys_dir,
+            )
+
+            identity = store.load_or_create(
+                password.encode("utf-8"),
+            )
+        except (OSError, ValueError) as error:
+            raise RequestError(
+                "Unable to unlock or create local identity keys.",
+            ) from error
+
+        self.register_public_keys(identity)
+        self.identity = identity
+
+    def get_public_keys(
+        self, contact_id: str,
+    ) -> dict[str, str]:
+        """Retrieve and validate an accepted contact's public keys."""
+        if self.user is None:
+            raise ConnectionError("Not signed in.")
+
+        validate_identifier(contact_id, "contact ID")
+
+        response = self._request({
+            "type": "get_public_keys",
+            "contact_id": contact_id,
+        }, "public_keys_success")
+
+        keys = response.get("keys")
+
+        try:
+            if not isinstance(keys, dict):
+                raise ValueError("Invalid public key response.")
+
+            if keys.get("user_id") != contact_id:
+                raise ValueError("Unexpected public key identity.")
+
+            return {
+                "user_id": contact_id,
+                "exchange_key": validate_public_key(
+                    keys.get("exchange_key"),
+                ),
+                "signing_key": validate_public_key(
+                    keys.get("signing_key"),
+                ),
+            }
+        except ValueError:
+            self._close()
+            raise
     def search_user(self, username: str) -> dict[str, str]:
         """Search for a user using a Port2K username.
 
@@ -423,11 +501,13 @@ class MessengerClient:
         """End the account session without closing the connection."""
         self._request({"type": "logout"}, "logout_success")
         self.user = None
+        self.identity = None
         self._events.clear()
 
     def _close(self) -> None:
         """Close the socket and clear local connection data."""
         self._events.clear()
+
         try:
             if self._socket is not None:
                 self._socket.close()
@@ -435,6 +515,7 @@ class MessengerClient:
             self._socket = None
             self.client_id = None
             self.user = None
+            self.identity = None
 
     def disconnect(self) -> None:
         """Notify the server, close the socket and clear the ID."""

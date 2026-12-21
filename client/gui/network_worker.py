@@ -75,6 +75,7 @@ class NetworkWorker(QObject):
         try:
             self._client.connect()
             user = self._client.login(username, password, invisible)
+            self._client.initialize_identity(password)
         except RequestError as error:
             self._client.disconnect()
             self.failed.emit("login", str(error))

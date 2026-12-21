@@ -319,6 +319,41 @@ def _process_contact_request(
 
         return {"type": "acknowledge_message_success"}
 
+    if message_type == "register_public_keys":
+        allowed_fields = {
+            "type", "request_id",
+            "exchange_key", "signing_key",
+        }
+
+        if set(message) - allowed_fields:
+            raise ContactError("Unexpected public key fields.")
+
+        contacts.register_public_keys(
+            user_id,
+            _read_text(message, "exchange_key"),
+            _read_text(message, "signing_key"),
+        )
+
+        return {"type": "register_public_keys_success"}
+
+    if message_type == "get_public_keys":
+        allowed_fields = {
+            "type", "request_id", "contact_id",
+        }
+
+        if set(message) - allowed_fields:
+            raise ContactError("Unexpected public key fields.")
+
+        keys = contacts.get_public_keys(
+            user_id,
+            _read_text(message, "contact_id"),
+        )
+
+        return {
+            "type": "public_keys_success",
+            "keys": keys,
+        }
+
     raise ContactError("Unsupported contact request.")
 
 
@@ -462,6 +497,8 @@ def handle_client(connection: socket.socket, address: tuple[str, int],
                             "get_blocked_contacts",
                             "get_pending_messages",
                             "acknowledge_message",
+                            "register_public_keys",
+                            "get_public_keys",
                         ):
                             response = _process_contact_request(
                                 message, contacts, session,
