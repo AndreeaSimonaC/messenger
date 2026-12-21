@@ -51,3 +51,40 @@ Earlier development versions must not be considered secure for private communica
 - Clear documentation
 - Testable components
 - PEP 8 coding conventions
+
+## End-to-End Encryption
+
+### Cryptographic Architecture
+
+Port2K uses client-side cryptographic operations to
+protect private message content.
+
+The encryption architecture uses:
+
+- X25519 for key agreement.
+- HKDF-SHA256 for symmetric key derivation.
+- AES-256-GCM for authenticated encryption.
+- Random 96-bit nonces for individual messages.
+- Associated data for message metadata authentication.
+
+Cryptographic operations are implemented in
+`client/encryption.py`.
+
+Private keys and plaintext message content must not
+be transmitted to the server.
+
+TLS remains responsible for protecting client-server
+communication.
+
+### Current Implementation
+
+The cryptographic utilities support key generation,
+shared key derivation, encryption and authenticated
+decryption.
+
+Public key distribution, identity verification,
+secure key storage and messaging integration will
+be implemented in subsequent phases.
+
+End-to-end encryption is not yet active in the
+messaging system.
