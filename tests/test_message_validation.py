@@ -4,6 +4,7 @@ import socket
 import unittest
 from uuid import uuid4
 
+from client.message_crypto import encrypt_text_message
 from client.network import MessengerClient
 from shared.message_validation import (
     validate_content,
@@ -114,7 +115,9 @@ class MessageValidationTests(unittest.TestCase):
             send_message(b, {
                 "type": "event",
                 "event": "message_received",
-                "data": self.message,
+                "data": encrypt_text_message(
+                    bytes(32), self.message,
+                ),
             })
 
             with self.assertRaisesRegex(

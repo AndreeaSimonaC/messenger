@@ -18,6 +18,7 @@ from server.database import Database
 from server.login_limiter import LoginLimiter
 from server.messaging import MessagingError, route_message
 from server.session_registry import SessionRegistry
+from shared.encrypted_message import validate_encrypted_message
 from shared.message_validation import validate_identifier
 from shared.protocol import receive_message, send_message
 from shared.tls import create_server_context
@@ -302,9 +303,21 @@ def _process_contact_request(
         }
 
     if message_type == "get_pending_messages":
+        records = contacts.get_pending_messages(user_id)
+
+        try:
+            messages = [
+                validate_encrypted_message(record)
+                for record in records
+            ]
+        except ValueError as error:
+            raise ContactError(
+                "Invalid or legacy unencrypted pending message.",
+            ) from error
+
         return {
             "type": "pending_messages_success",
-            "messages": contacts.get_pending_messages(user_id),
+            "messages": messages,
         }
 
     if message_type == "acknowledge_message":
@@ -467,7 +480,8 @@ def handle_client(connection: socket.socket, address: tuple[str, int],
 
                             allowed_fields = {
                                 "type", "request_id",
-                                "recipient_id", "content",
+                                "message_id", "recipient_id",
+                                "timestamp", "content",
                             }
 
                             if set(message) - allowed_fields:
@@ -475,11 +489,28 @@ def handle_client(connection: socket.socket, address: tuple[str, int],
                                     "Unexpected message fields.",
                                 )
 
+                            record = {
+                                "message_id": _read_text(
+                                    message, "message_id",
+                                ),
+                                "sender_id": session["user_id"],
+                                "recipient_id": _read_text(
+                                    message, "recipient_id",
+                                ),
+                                "timestamp": _read_text(
+                                    message, "timestamp",
+                                ),
+                                "content": _read_text(
+                                    message, "content",
+                                ),
+                            }
+
                             sent = route_message(
                                 session["user_id"],
-                                _read_text(message, "recipient_id"),
-                                _read_text(message, "content"),
-                                contacts, sessions, registry,
+                                record,
+                                contacts,
+                                sessions,
+                                registry,
                             )
 
                             response = {

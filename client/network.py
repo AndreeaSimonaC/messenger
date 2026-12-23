@@ -4,16 +4,27 @@ import select
 import socket
 import ssl
 from collections import deque
+from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
+
+from cryptography.exceptions import InvalidTag
 
 from client.encryption import derive_conversation_key
 from client.identity_verification import identity_fingerprint
 from client.key_store import KEYS_DIR, ClientIdentity, KeyStore
+from client.message_crypto import (
+    decrypt_text_message,
+    encrypt_text_message,
+)
 from client.trust_store import ContactTrustStore, TrustStatus
 from shared.avatar import MAX_ENCODED_LENGTH
+from shared.encrypted_message import validate_encrypted_message
 from shared.key_validation import validate_public_key
-from shared.message_validation import validate_identifier, validate_message
+from shared.message_validation import (
+    validate_content,
+    validate_identifier,
+)
 from shared.protocol import receive_message, send_message
 from shared.tls import CERT_PATH, create_client_context
 
@@ -233,6 +244,7 @@ class MessengerClient:
 
         self.user = profile
         return profile.copy()
+
     def register_public_keys(
         self, identity: ClientIdentity,
     ) -> None:
@@ -303,6 +315,7 @@ class MessengerClient:
         except ValueError:
             self._close()
             raise
+
     def _trust_store(self) -> ContactTrustStore:
         """Return the authenticated account's local trust store."""
         if self.user is None or self.identity is None:
@@ -805,6 +818,29 @@ class MessengerClient:
 
         return profiles
 
+    def _decrypt_received_message(
+        self, message: dict[str, str],
+    ) -> dict[str, str]:
+        """Decrypt an authenticated incoming message."""
+        if self.user is None:
+            raise RequestError("Not signed in.")
+
+        if message["recipient_id"] != self.user["user_id"]:
+            raise ValueError("Unexpected message recipient.")
+
+        try:
+            key = self.derive_contact_key(message["sender_id"])
+
+            return decrypt_text_message(key, message)
+        except RequestError:
+            raise
+        except InvalidTag as error:
+            raise RequestError(
+                "Message authentication failed.",
+            ) from error
+        except ValueError as error:
+            raise RequestError(str(error)) from error
+
     def _queue_event(self, message: dict[str, object]) -> None:
         """Validate and store an incoming asynchronous event.
 
@@ -827,7 +863,7 @@ class MessengerClient:
             raise ValueError("Invalid server event.")
 
         if event == "message_received":
-            validated = validate_message(data)
+            validated = validate_encrypted_message(data)
 
             if (
                 self.user is None
@@ -882,58 +918,73 @@ class MessengerClient:
 
         events = list(self._events)
         self._events.clear()
+
+        for event in events:
+            if event["event"] == "message_received":
+                event["data"] = self._decrypt_received_message(
+                    event["data"],
+                )
+
         return events
 
     def send_message(
         self, recipient_id: str, content: str,
     ) -> dict[str, str]:
-        """Send a text message through the Port2K server.
+        """Encrypt and send a text message to a contact."""
+        if self.user is None:
+            raise RequestError("Not signed in.")
 
-        Args:
-            recipient_id: Permanent recipient account identifier.
-            content: Text message to transmit.
+        try:
+            validate_identifier(recipient_id, "recipient ID")
+            validate_content(content)
+        except ValueError as error:
+            raise RequestError(str(error)) from error
 
-        Returns:
-            Message accepted for transmission by the server.
+        sender_id = self.user["user_id"]
 
-        Raises:
-            RequestError: If the message is rejected.
-            ValueError: If returned message metadata is invalid.
-            OSError: If communication fails.
-        """
+        if sender_id == recipient_id:
+            raise RequestError("You cannot message yourself.")
+
+        message = {
+            "message_id": str(uuid4()),
+            "sender_id": sender_id,
+            "recipient_id": recipient_id,
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "content": content,
+        }
+
+        try:
+            key = self.derive_contact_key(recipient_id)
+            encrypted = encrypt_text_message(key, message)
+        except RequestError:
+            raise
+        except ValueError as error:
+            raise RequestError(str(error)) from error
+
         response = self._request({
             "type": "send_message",
-            "recipient_id": recipient_id,
-            "content": content,
+            "message_id": encrypted["message_id"],
+            "recipient_id": encrypted["recipient_id"],
+            "timestamp": encrypted["timestamp"],
+            "content": encrypted["content"],
         }, "message_success")
 
         try:
-            result = validate_message(response.get("message"))
+            result = validate_encrypted_message(
+                response.get("message"),
+            )
         except ValueError:
             self._close()
             raise
 
-        if (
-            self.user is None
-            or result["sender_id"] != self.user["user_id"]
-            or result["recipient_id"] != recipient_id
-            or result["content"] != content
-        ):
+        if result != encrypted:
             self._close()
             raise ValueError("Unexpected message metadata.")
 
-        return result
+        return message
 
     def get_pending_messages(self) -> list[dict[str, str]]:
-        """Retrieve messages awaiting delivery to this account.
-
-        Returns:
-            Validated pending message records.
-
-        Raises:
-            ValueError: If the server response is invalid.
-            ConnectionError: If no authenticated session exists.
-        """
+        """Retrieve and decrypt messages awaiting delivery."""
         if self.user is None:
             raise ConnectionError("Not signed in.")
 
@@ -952,7 +1003,7 @@ class MessengerClient:
 
         try:
             for message in messages:
-                record = validate_message(message)
+                record = validate_encrypted_message(message)
 
                 if record["recipient_id"] != self.user["user_id"]:
                     raise ValueError("Unexpected message recipient.")
@@ -963,7 +1014,10 @@ class MessengerClient:
             self._close()
             raise
 
-        return records
+        return [
+            self._decrypt_received_message(record)
+            for record in records
+        ]
 
     def acknowledge_message(self, message_id: str) -> None:
         """Confirm successful local storage of a received message.

@@ -103,3 +103,46 @@ will be implemented in subsequent phases.
 - Reject key derivation for changed identities until reverification.
 - Preserve verified identities across application restarts.
 - Integrate contact trust checks into the client networking layer.
+
+### End-to-End Encrypted Messaging
+
+- Encrypt text messages on the sender's client using AES-256-GCM.
+- Authenticate message identifiers, timestamps and participants.
+- Generate message identifiers and timestamps on the client.
+- Transmit encrypted payloads through the existing TLS protocol.
+- Store pending messages as encrypted content on the server.
+- Reject unencrypted messages at the server protocol layer.
+- Decrypt incoming messages exclusively on the recipient's client.
+- Preserve the existing message acknowledgment mechanism.
+- Support encrypted online and offline message delivery.
+
+The server does not possess the private keys required to decrypt message content.
+
+Initial contact identity authenticity depends on independent fingerprint verification. Static key agreement does not provide forward secrecy.
+
+### Encrypted Message History Integration
+
+- Decrypt incoming messages before displaying them in the GUI.
+- Preserve the existing account-specific JSON Lines history format.
+- Store sent and received messages locally after successful processing.
+- Prevent duplicate message records.
+- Preserve message metadata and conversation history across restarts.
+- Keep private keys and client trust records outside version control.
+
+### Security Limitations
+
+- Initial contact identity trust uses TOFU.
+- Independent fingerprint verification is supported at the client API
+  level but is not yet exposed through the GUI.
+- Static key agreement does not provide forward secrecy.
+- Local conversation history is not encrypted at rest.
+- Legacy unencrypted pending messages are not migrated automatically.
+
+### Phase 5 Validation
+
+- 249 automated tests passed.
+- All Ruff checks passed.
+- Validated encrypted real-time and offline messaging.
+- Validated message integrity and recipient isolation.
+- Validated encrypted server-side pending message storage.
+- Validated persistent client-side conversation history.
