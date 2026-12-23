@@ -29,10 +29,16 @@ Port2K is developed as a university Python project using a client-server archite
 - **Testing & Code Quality:** unittest, Ruff
 - **Version Control:** Git, GitHub
 
-### Planned
+### Cryptography & Multimedia
 
-- End-to-end encryption
-- Multimedia messaging and image processing (Pillow)
+- Argon2id password hashing
+- TLS-protected connections
+- X25519 key exchange
+- Ed25519 identity keys
+- HKDF-SHA256 key derivation
+- AES-256-GCM authenticated encryption
+- Pillow image processing
+- PySide6 animated GIF rendering
 
 ## Development Setup
 
@@ -444,6 +450,168 @@ with the next steps.
 🔵 Verified graphical application stability using multiple clients.  
 🟢 PEP 8 and PEP 257 compliance checks using Ruff.  
 
+## Phase 5 - End-to-End Encryption
+
+**Status:** Completed
+
+### Implementation
+
+#### Cryptographic Utilities
+
+🔵 Implemented X25519 asymmetric key exchange.  
+🔵 Implemented HKDF-SHA256 symmetric key derivation.  
+🔵 Integrated AES-256-GCM authenticated encryption.  
+🔵 Implemented cryptographically secure nonce generation.  
+🔵 Introduced authentication of message metadata.  
+
+#### Client Identity & Key Management
+
+🟢 Implemented client-side cryptographic identity generation.  
+🟢 Implemented persistent local private key storage.  
+🔵 Introduced X25519 and Ed25519 identity key pairs.  
+🔵 Protected private keys with password-encrypted PKCS8 serialization.  
+🔵 Excluded private keys from version control.  
+🔵 Implemented automatic identity initialization after authentication.  
+
+#### Public Key Distribution
+
+🔵 Implemented persistent public key storage using SQLite.  
+🔵 Introduced authenticated public key registration and retrieval.  
+🔵 Restricted key retrieval to accepted contacts.  
+🔵 Enforced existing contact blocking restrictions.  
+🔵 Prevented unauthorized public key replacement and identity spoofing.  
+
+#### Identity Verification
+
+🔵 Implemented SHA-256 identity fingerprints.  
+🔵 Bound identity fingerprints to permanent account identifiers.  
+🔵 Implemented persistent contact identity trust storage.  
+🔵 Introduced contact identity verification utilities.  
+🔵 Implemented detection of unexpected public key changes.  
+🔵 Derived independent symmetric keys for each conversation.  
+
+#### Encrypted Message Transmission
+
+🟢 Implemented client-side message encryption before transmission.  
+🟢 Implemented recipient-side message decryption.  
+🟢 Enabled end-to-end encrypted real-time text messaging.  
+🟢 Enabled encrypted offline message delivery.  
+🔵 Implemented encrypted message format validation.  
+🔵 Prevented transmission of plaintext message content through the server.  
+🔵 Stored pending messages in encrypted form on the server.  
+🔵 Maintained delivery acknowledgment and duplicate prevention mechanisms.  
+
+#### Message History Integration
+
+🟢 Preserved local conversation history functionality.  
+🔵 Integrated encryption and decryption with existing message logging.  
+🔵 Maintained compatibility with Unicode message content.  
+🔵 Preserved compatibility with existing local plaintext history files.  
+
+#### Security & Privacy
+
+🟢 Message content is encrypted on the sender's client and decrypted on the recipient's client.  
+🔵 Private cryptographic keys remain on client devices.  
+🔵 The server routes and stores encrypted message content.  
+🔵 Message metadata remains authenticated and validated.  
+🔵 Existing TLS protection provides an additional transport security layer.  
+
+### Validation
+
+🔵 Automated cryptographic utility tests.  
+🔵 Automated private key storage tests.  
+🔵 Automated public key registration and distribution tests.  
+🔵 Automated identity fingerprint and trust storage tests.  
+🔵 Automated conversation key derivation tests.  
+🔵 Automated message encryption and decryption tests.  
+🔵 Tested rejection of modified ciphertext and metadata.  
+🔵 Verified encrypted real-time and offline message transmission.  
+🔵 Verified compatibility with persistent message history.  
+🔵 Successfully passed 249 automated tests at the completion of Phase 5.  
+🟢 PEP 8 and PEP 257 compliance checks using Ruff.  
+
+### Current Limitations
+
+The server can access routing metadata but does not need access to
+plaintext message content.
+
+Local message history is stored in decrypted form on the client device.
+End-to-end encryption does not provide encryption of local history files.
+
+Identity verification utilities are implemented at the client logic level.
+Independent fingerprint verification is required to establish trust
+beyond the server-provided public keys.
+
+The current implementation uses persistent conversation keys and does
+not implement forward secrecy or automatic private key recovery.
+
+
+## Phase 6 - Multimedia Support
+
+**Status:** In Progress
+
+### Implementation
+
+#### Emoji Support
+
+🟢 Implemented support for standard Unicode emojis.  
+🟢 Preserved emoji content during encrypted message transmission.  
+🟢 Maintained emoji compatibility with persistent message history.  
+
+#### Animated Emoticons
+
+🟣 Integrated an optional collection of 119 classic animated emoticons.  
+🟣 Implemented automatic recognition of textual emoticon shortcuts.  
+🟣 Added a graphical emoticon selection dialog.  
+🟣 Implemented animated GIF rendering in conversation windows.  
+🟣 Implemented animated emoticon rendering in message history.  
+🔵 Implemented case-insensitive emoticon shortcut matching.  
+🔵 Prioritized longer shortcuts when multiple matches overlap.  
+🔵 Implemented smooth image scaling while preserving aspect ratios.  
+🔵 Added graceful handling of missing emoticon assets.  
+🔵 Maintained compatibility with the existing encrypted messaging protocol.  
+
+#### Third-Party Assets & Attribution
+
+The classic Yahoo Messenger emoticon GIFs and their shortcut mappings
+were obtained from the following third-party repository:
+
+- **Repository:** [ym_emo_fb](https://github.com/chinhodado/ym_emo_fb)
+- **Repository author:** chinhodado
+- **Asset collection:** 119 GIF files
+- **Local directory:** `data/emoticons/yahoo/`
+
+The graphical assets are associated with the original Yahoo Messenger
+emoticon collection and were not created as part of Port2K.
+
+The emoticon catalog integration, shortcut recognition, selection dialog
+and rendering functionality were implemented specifically for Port2K.
+
+The external assets are stored locally and are not distributed as part
+of the Port2K repository. Standard Unicode emoji support remains
+available without the external collection.
+
+#### Image Transmission
+
+**Status:** Planned
+
+🟢 Image selection and transmission.  
+🟢 Image reception and display.  
+🟢 Persistent image storage alongside message history.  
+🟢 End-to-end encryption of image content.  
+🔵 Image format and size validation.  
+
+### Validation
+
+🔵 Automated emoticon catalog loading tests.  
+🔵 Automated shortcut recognition tests.  
+🔵 Automated missing catalog and missing image tests.  
+🔵 Verified preservation of Unicode and plain text content.  
+🔵 Successfully passed 256 automated tests after the initial emoticon implementation.  
+🔵 Manual testing of animated emoticon rendering using graphical clients.  
+🟢 PEP 8 and PEP 257 compliance checks using Ruff.  
+
+
 ## Development Progress
 
 - [x] Phase 0 - Project Initialization 🔵
@@ -480,7 +648,7 @@ with the next steps.
   - [x] 3.6 - Unread Message Notifications 🟣
   - [x] 3.7 - Testing & Documentation 🔵
 - [x] Phase 4 - Graphical User Interface 🟢
-- [ ] Phase 5 - End-to-End Encryption 🟢
+- [x] Phase 5 - End-to-End Encryption 🟢
   - [x] 5.1 - Cryptographic Utilities 🔵
   - [x] 5.2 - Client Key Generation & Secure Storage 🔵
   - [x] 5.3 - Public Key Registration & Distribution 🔵
@@ -497,11 +665,19 @@ with the next steps.
   - [x] 5.8 - Message History Integration 🔵
   - [x] 5.9 - Final Testing & Documentation 🔵
 - [ ] Phase 6 - Multimedia Support 🟢
+  - [x] 6.1 - Emoji & Animated Emoticon Support 🟢
+    - [x] 6.1.1 - Unicode Emoji Support 🟢
+    - [x] 6.1.2 - Emoticon Catalog & Shortcut Recognition 🟣
+    - [x] 6.1.3 - Emoticon Picker & Animated Rendering 🟣
+    - [x] 6.1.4 - History Integration & Smooth Scaling 🔵
+  - [ ] 6.2 - Image Transmission 🟢
+  - [ ] 6.3 - Multimedia Encryption & History 🟢
+  - [ ] 6.4 - Final Testing & Documentation 🔵
 
 ### Optional Future Features
 
 - [ ] Buzz notifications 🟣
-- [ ] Animated emoticons 🟣
+- [x] Animated emoticons 🟣
 - [x] Custom avatars 🟣
 - [x] Personal status messages 🟣
 - [x] Offline messaging 🟣

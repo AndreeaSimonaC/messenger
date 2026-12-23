@@ -18,11 +18,14 @@ from PySide6.QtWidgets import (
     QPushButton,
     QStatusBar,
     QTabWidget,
-    QTextEdit,
     QVBoxLayout,
     QWidget,
 )
 
+from client.gui.emoticon_widgets import (
+    EmoticonPicker,
+    EmoticonTranscript,
+)
 from client.gui.profile_dialog import avatar_pixmap
 from shared.message_validation import validate_content
 
@@ -113,9 +116,7 @@ class ConversationWidget(QWidget):
             old_messages, 0, Qt.AlignmentFlag.AlignLeft,
         )
 
-        self.transcript = QTextEdit()
-        self.transcript.setReadOnly(True)
-        self.transcript.setAcceptRichText(False)
+        self.transcript = EmoticonTranscript()
         conversation.addWidget(self.transcript, 1)
 
         conversation.addLayout(self._create_toolbar(
@@ -167,12 +168,34 @@ class ConversationWidget(QWidget):
 
         for name in names:
             button = QPushButton(name)
-            button.setEnabled(False)
-            button.setToolTip("Available in a future phase.")
+
+            if name == "Emojis":
+                button.clicked.connect(self._show_emoticons)
+                button.setToolTip("Choose an emoticon.")
+            else:
+                button.setEnabled(False)
+                button.setToolTip("Available in a future phase.")
+
             toolbar.addWidget(button)
 
         toolbar.addStretch()
         return toolbar
+
+    def _show_emoticons(self) -> None:
+        """Open the emoticon picker for the current conversation."""
+        if self._busy:
+            return
+
+        picker = EmoticonPicker(
+            self.transcript.emoticons,
+            self,
+        )
+
+        picker.selected.connect(self.editor.insertPlainText)
+        picker.exec()
+        picker.deleteLater()
+
+        self.editor.setFocus()
 
     def _create_profile_sidebar(self) -> QFrame:
         """Create the profile area for both participants.
@@ -358,7 +381,12 @@ class ConversationWidget(QWidget):
         cursor.movePosition(QTextCursor.MoveOperation.End)
 
         cursor.insertText(f"[{timestamp}] {name}: ", header)
-        cursor.insertText(message["content"] + "\n\n", content)
+
+        self.transcript.insert_emoticons(
+            cursor,
+            message["content"] + "\n\n",
+            content,
+        )
 
         self.transcript.setTextCursor(cursor)
         self.transcript.ensureCursorVisible()
