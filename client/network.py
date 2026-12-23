@@ -7,7 +7,10 @@ from collections import deque
 from pathlib import Path
 from uuid import uuid4
 
+from client.encryption import derive_conversation_key
+from client.identity_verification import identity_fingerprint
 from client.key_store import KEYS_DIR, ClientIdentity, KeyStore
+from client.trust_store import ContactTrustStore, TrustStatus
 from shared.avatar import MAX_ENCODED_LENGTH
 from shared.key_validation import validate_public_key
 from shared.message_validation import validate_identifier, validate_message
@@ -300,6 +303,61 @@ class MessengerClient:
         except ValueError:
             self._close()
             raise
+    def _trust_store(self) -> ContactTrustStore:
+        """Return the authenticated account's local trust store."""
+        if self.user is None or self.identity is None:
+            raise ConnectionError("Identity is not initialized.")
+
+        return ContactTrustStore(
+            self.user["user_id"], self._keys_dir,
+        )
+
+    def get_local_fingerprint(self) -> str:
+        """Return the authenticated account's identity fingerprint."""
+        if self.user is None or self.identity is None:
+            raise ConnectionError("Identity is not initialized.")
+
+        return identity_fingerprint(
+            self.user["user_id"],
+            self.identity.public_keys(),
+        )
+
+    def get_contact_trust(
+        self, contact_id: str,
+    ) -> TrustStatus:
+        """Retrieve and evaluate a contact's current identity."""
+        store = self._trust_store()
+        keys = self.get_public_keys(contact_id)
+
+        return store.observe(contact_id, keys)
+
+    def verify_contact_identity(
+        self, contact_id: str, expected: str,
+    ) -> bool:
+        """Verify a contact using an independently known fingerprint."""
+        store = self._trust_store()
+        keys = self.get_public_keys(contact_id)
+
+        return store.verify(contact_id, keys, expected)
+
+    def derive_contact_key(self, contact_id: str) -> bytes:
+        """Derive a conversation key after checking contact trust."""
+        if self.user is None or self.identity is None:
+            raise ConnectionError("Identity is not initialized.")
+
+        store = self._trust_store()
+        keys = self.get_public_keys(contact_id)
+
+        store.require_usable(contact_id, keys)
+
+        return derive_conversation_key(
+            self.user["user_id"],
+            self.identity,
+            contact_id,
+            keys,
+        )
+
+
     def search_user(self, username: str) -> dict[str, str]:
         """Search for a user using a Port2K username.
 

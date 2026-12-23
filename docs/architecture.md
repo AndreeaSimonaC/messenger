@@ -90,3 +90,16 @@ communication.
 
 End-to-end message encryption and independent identity verification
 will be implemented in subsequent phases.
+
+### Conversation Key Derivation and Identity Verification
+
+- Derive 256-bit conversation keys using X25519 and HKDF-SHA256.
+- Bind derived keys to participant identifiers and public keys.
+- Generate deterministic SHA-256 identity fingerprints.
+- Support independent manual fingerprint verification.
+- Implement Trust On First Use (TOFU).
+- Persist contact trust states in account-specific SQLite databases.
+- Detect unexpected public key changes.
+- Reject key derivation for changed identities until reverification.
+- Preserve verified identities across application restarts.
+- Integrate contact trust checks into the client networking layer.

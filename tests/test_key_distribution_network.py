@@ -9,6 +9,7 @@ from tempfile import TemporaryDirectory
 
 from client.key_store import KeyStore
 from client.network import MessengerClient, RequestError
+from client.trust_store import TrustStatus
 from server.auth import AuthService
 from server.client_registry import ClientRegistry
 from server.contacts import ContactService
@@ -135,13 +136,36 @@ class KeyDistributionNetworkTests(unittest.TestCase):
                         bob.get_public_keys(alice_id),
                         {"user_id": alice_id, **alice_keys},
                     )
+                    self.assertEqual(
+                        alice.get_contact_trust(bob_id),
+                        TrustStatus.UNVERIFIED,
+                    )
 
+                    self.assertEqual(
+                        alice.derive_contact_key(bob_id),
+                        bob.derive_contact_key(alice_id),
+                    )
+
+                    self.assertTrue(
+                        alice.verify_contact_identity(
+                            bob_id,
+                            bob.get_local_fingerprint(),
+                        ),
+                    )
+
+                    self.assertEqual(
+                        alice.get_contact_trust(bob_id),
+                        TrustStatus.VERIFIED,
+                    )
                     alice.logout()
                     self.assertIsNone(alice.identity)
 
                     alice.login("alice", password)
                     alice.initialize_identity(password)
-
+                    self.assertEqual(
+                        alice.get_contact_trust(bob_id),
+                        TrustStatus.VERIFIED,
+                    )
                     self.assertEqual(
                         alice.identity.public_keys(),
                         alice_keys,

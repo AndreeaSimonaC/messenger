@@ -487,7 +487,10 @@ with the next steps.
     - [x] 5.3.1 - Public Key Validation & Database Storage 🔵
     - [x] 5.3.2 - Server Protocol & Authenticated Key Distribution 🔵
     - [x] 5.3.3 - Client Networking & Identity Registration 🔵
-  - [ ] 5.4 - Shared Key Derivation & Identity Verification 🔵
+  - [x] 5.4 - Shared Key Derivation & Identity Verification 🔵
+    - [x] 5.4.1 - Shared Key Derivation 🔵
+    - [x] 5.4.2 - Identity Verification & Fingerprints 🔵
+    - [x] 5.4.3 - Trusted Identity Storage & Key Change Detection 🔵
   - [ ] 5.5 - Message Encryption & Decryption 🟢
   - [ ] 5.6 - Encrypted Real-Time Messaging 🟢
   - [ ] 5.7 - Encrypted Offline Messaging 🟣
