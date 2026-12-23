@@ -6,6 +6,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 
+from shared.key_validation import validate_public_key
+from shared.message_validation import validate_identifier
+
 ROOT_DIR = Path(__file__).resolve().parents[1]
 DATABASE_PATH = ROOT_DIR / "data" / "port2k.db"
 
@@ -51,6 +54,16 @@ class Database:
                     created_at TEXT NOT NULL,
                     status_message TEXT NOT NULL DEFAULT '',
                     avatar TEXT NOT NULL DEFAULT ''
+                )
+            """)
+            connection.execute("""
+                CREATE TABLE IF NOT EXISTS public_keys (
+                    user_id TEXT PRIMARY KEY NOT NULL,
+                    exchange_key TEXT NOT NULL,
+                    signing_key TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY (user_id)
+                        REFERENCES users(user_id) ON DELETE CASCADE
                 )
             """)
 
@@ -643,3 +656,59 @@ class Database:
             )
 
             return cursor.rowcount == 1
+    def register_public_keys(
+        self,
+        user_id: str,
+        exchange_key: str,
+        signing_key: str,
+    ) -> bool:
+        """Register public keys without replacing an identity."""
+        validate_identifier(user_id, "user ID")
+        validate_public_key(exchange_key)
+        validate_public_key(signing_key)
+
+        created_at = datetime.now(timezone.utc).isoformat()
+
+        with closing(self._connect()) as connection, connection:
+            connection.execute(
+                """
+                INSERT INTO public_keys (
+                    user_id, exchange_key, signing_key, created_at
+                )
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT(user_id) DO NOTHING
+                """,
+                (user_id, exchange_key, signing_key, created_at),
+            )
+
+            existing = connection.execute(
+                """
+                SELECT exchange_key, signing_key
+                FROM public_keys
+                WHERE user_id = ?
+                """,
+                (user_id,),
+            ).fetchone()
+
+            return (
+                existing is not None
+                and existing["exchange_key"] == exchange_key
+                and existing["signing_key"] == signing_key
+            )
+
+    def get_public_keys(
+        self,
+        user_id: str,
+    ) -> sqlite3.Row | None:
+        """Retrieve an account's registered public keys."""
+        validate_identifier(user_id, "user ID")
+
+        with closing(self._connect()) as connection:
+            return connection.execute(
+                """
+                SELECT user_id, exchange_key, signing_key, created_at
+                FROM public_keys
+                WHERE user_id = ?
+                """,
+                (user_id,),
+            ).fetchone()

@@ -5,6 +5,7 @@ import sqlite3
 
 from server.database import BlockedContactError, Database
 from server.session_registry import SessionRegistry
+from shared.message_validation import validate_identifier
 
 
 class ContactError(ValueError):
@@ -365,3 +366,40 @@ class ContactService:
         return self._database.acknowledge_message(
             user_id, message_id,
         )
+    def register_public_keys(
+        self,
+        user_id: str,
+        exchange_key: str,
+        signing_key: str,
+    ) -> None:
+        """Register an authenticated account's public keys."""
+        try:
+            registered = self._database.register_public_keys(
+                user_id, exchange_key, signing_key,
+            )
+        except ValueError as error:
+            raise ContactError(str(error)) from error
+
+        if not registered:
+            raise ContactError("Public key identity mismatch.")
+
+    def get_public_keys(
+        self,
+        user_id: str,
+        contact_id: str,
+    ) -> dict[str, str]:
+        """Retrieve the public keys of an accepted contact."""
+        try:
+            validate_identifier(contact_id, "contact ID")
+        except ValueError as error:
+            raise ContactError(str(error)) from error
+
+        if not self.can_message(user_id, contact_id):
+            raise ContactError("Contact unavailable.")
+
+        keys = self._database.get_public_keys(contact_id)
+
+        if keys is None:
+            raise ContactError("Contact has no registered keys.")
+
+        return dict(keys)

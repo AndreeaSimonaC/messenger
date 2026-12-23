@@ -1,5 +1,6 @@
 """Test message framing, concurrent connections and client cleanup."""
 
+import json
 import socket
 import threading
 import unittest
@@ -7,6 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from client.history import HistoryStore
 from client.network import MessengerClient, RequestError
 from server.auth import AuthService
 from server.client_registry import ClientRegistry
@@ -16,6 +18,7 @@ from server.generate_tls import generate_certificate
 from server.login_limiter import LoginLimiter
 from server.main import handle_client
 from server.session_registry import SessionRegistry
+from shared.encrypted_message import validate_encrypted_message
 from shared.protocol import receive_message, send_message
 from shared.tls import create_client_context, create_server_context
 
@@ -74,10 +77,12 @@ class PhaseOneTests(unittest.TestCase):
             tls_context = create_server_context(
                 path / "server.crt", path / "server.key",
             )
-
             clients = [
-                MessengerClient(path / "server.crt")
-                for _ in range(3)
+                MessengerClient(
+                    path / "server.crt",
+                    path / f"client_{index}" / "keys",
+                )
+                for index in range(3)
             ]
 
             listener.bind(("127.0.0.1", 0))
@@ -166,7 +171,7 @@ class PhaseOneTests(unittest.TestCase):
                         clients[0].send_message(friend_id, "Hello")
 
                     user = clients[0].login("andreea", password)
-
+                    clients[0].initialize_identity(password)
                     self.assertEqual(user["user_id"], user_id)
                     self.assertEqual(user["status"], "Available")
                     self.assertNotIn("password_hash", user)
@@ -199,7 +204,7 @@ class PhaseOneTests(unittest.TestCase):
                     self.assertIsNone(clients[1].user)
 
                     clients[1].login("alex2000", password)
-
+                    clients[1].initialize_identity(password)
                     with self.assertRaisesRegex(
                         RequestError, "Contact unavailable",
                     ):
@@ -235,6 +240,37 @@ class PhaseOneTests(unittest.TestCase):
                         sent["content"], "Welcome back, stranger!",
                     )
 
+                    stored = database.get_pending_messages(
+                        friend_id,
+                    )
+
+                    self.assertEqual(len(stored), 1)
+                    self.assertEqual(
+                        validate_encrypted_message(stored[0]),
+                        stored[0],
+                    )
+
+                    self.assertNotEqual(
+                        stored[0]["content"],
+                        sent["content"],
+                    )
+
+                    self.assertEqual(
+                        stored[0]["message_id"],
+                        sent["message_id"],
+                    )
+
+                    with self.assertRaisesRegex(
+                        RequestError, "Invalid encrypted content",
+                    ):
+                        clients[0]._request({
+                            "type": "send_message",
+                            "message_id": sent["message_id"],
+                            "recipient_id": friend_id,
+                            "timestamp": sent["timestamp"],
+                            "content": "Unencrypted message",
+                        }, "message_success")
+
                     events = []
 
                     for _ in range(100):
@@ -250,6 +286,26 @@ class PhaseOneTests(unittest.TestCase):
                         "event": "message_received",
                         "data": sent,
                     }])
+                    alice_history = HistoryStore(
+                        user_id, path / "history",
+                    )
+
+                    bob_history = HistoryStore(
+                        friend_id, path / "history",
+                    )
+
+                    self.assertTrue(
+                        alice_history.append(sent),
+                    )
+
+                    self.assertTrue(
+                        bob_history.append(events[0]["data"]),
+                    )
+
+                    self.assertNotEqual(
+                        alice_history.path,
+                        bob_history.path,
+                    )
 
                     self.assertEqual(clients[2].poll_events(), [])
 
@@ -289,13 +345,68 @@ class PhaseOneTests(unittest.TestCase):
                         friend_id, "Hello while offline!",
                     )
 
-                    clients[1].login("alex2000", password)
+                    stored_offline = database.get_pending_messages(
+                        friend_id,
+                    )
+
+                    self.assertEqual(len(stored_offline), 1)
 
                     self.assertEqual(
-                        clients[1].get_pending_messages(),
+                        validate_encrypted_message(
+                            stored_offline[0],
+                        ),
+                        stored_offline[0],
+                    )
+
+                    self.assertNotEqual(
+                        stored_offline[0]["content"],
+                        offline_message["content"],
+                    )
+
+                    clients[1].login("alex2000", password)
+                    clients[1].initialize_identity(password)
+
+                    received = clients[1].get_pending_messages()
+
+                    self.assertEqual(
+                        received,
                         [offline_message],
                     )
 
+                    self.assertTrue(
+                        alice_history.append(offline_message),
+                    )
+
+                    self.assertTrue(
+                        bob_history.append(received[0]),
+                    )
+
+                    for history in (
+                        alice_history, bob_history,
+                    ):
+                        records = [
+                            json.loads(line)
+                            for line in history.path.read_text(
+                                encoding="utf-8",
+                            ).splitlines()
+                        ]
+
+                        self.assertEqual(
+                            records,
+                            [sent, offline_message],
+                        )
+
+                    restored_history = HistoryStore(
+                        friend_id, path / "history",
+                    )
+
+                    self.assertFalse(
+                        restored_history.append(sent),
+                    )
+
+                    self.assertFalse(
+                        restored_history.append(offline_message),
+                    )
                     clients[1].acknowledge_message(
                         offline_message["message_id"],
                     )

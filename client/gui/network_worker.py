@@ -75,6 +75,7 @@ class NetworkWorker(QObject):
         try:
             self._client.connect()
             user = self._client.login(username, password, invisible)
+            self._client.initialize_identity(password)
         except RequestError as error:
             self._client.disconnect()
             self.failed.emit("login", str(error))
@@ -370,6 +371,9 @@ class NetworkWorker(QObject):
 
         try:
             events = self._client.poll_events()
+        except RequestError as error:
+            self.failed.emit("history", str(error))
+            return
         except (OSError, ValueError):
             self._handle_connection_loss()
             return

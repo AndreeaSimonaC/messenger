@@ -6,6 +6,10 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from uuid import uuid4
 
+from client.message_crypto import (
+    decrypt_text_message,
+    encrypt_text_message,
+)
 from server.client_registry import ClientRegistry
 from server.contacts import ContactService
 from server.database import Database
@@ -45,21 +49,16 @@ class PendingMessageTests(unittest.TestCase):
         )
 
     def _message(self, recipient_id: str) -> dict[str, str]:
-        """Create a valid pending message.
-
-        Args:
-            recipient_id: Intended message recipient.
-
-        Returns:
-            Message record.
-        """
-        return {
+        """Create a valid encrypted pending message."""
+        message = {
             "message_id": str(uuid4()),
             "sender_id": self.alice,
             "recipient_id": recipient_id,
             "timestamp": datetime.now(timezone.utc).isoformat(),
             "content": "Hello, stranger!",
         }
+
+        return encrypt_text_message(bytes(32), message)
 
     def test_persistence(self) -> None:
         """Verify that pending messages survive database reopening."""
@@ -148,15 +147,16 @@ class PendingMessageTests(unittest.TestCase):
         )
 
     def test_offline_message_routing(self) -> None:
-        """Verify that messages to offline contacts are accepted."""
+        """Verify encrypted message routing to offline contacts."""
         sessions = SessionRegistry()
         registry = ClientRegistry()
         contacts = ContactService(self.database, sessions)
 
+        encrypted = self._message(self.bob)
+
         message = route_message(
             self.alice,
-            self.bob,
-            "See you later!",
+            encrypted,
             contacts,
             sessions,
             registry,
@@ -164,10 +164,18 @@ class PendingMessageTests(unittest.TestCase):
 
         self.assertEqual(
             self.database.get_pending_messages(self.bob),
-            [message],
+            [encrypted],
         )
 
-        self.assertEqual(message["content"], "See you later!")
+        self.assertEqual(message, encrypted)
+
+        decrypted = decrypt_text_message(
+            bytes(32), message,
+        )
+
+        self.assertEqual(
+            decrypted["content"], "Hello, stranger!",
+        )
 
 if __name__ == "__main__":
     unittest.main()
