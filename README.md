@@ -593,22 +593,80 @@ available without the external collection.
 
 #### Image Transmission
 
-**Status:** Planned
+🟢 Implemented PNG and JPEG image selection and transmission.  
+🟢 Implemented real-time image reception and display.  
+🟢 Enabled image transmission to offline contacts.  
+🟣 Integrated the Photos and Attach conversation toolbar buttons.  
+🟣 Implemented inline image previews in conversation windows.  
+🔵 Preserved original image proportions during preview rendering.  
+🔵 Preserved unfinished text drafts during image transmission.  
+🔵 Maintained GUI responsiveness through the dedicated network worker.  
 
-🟢 Image selection and transmission.  
-🟢 Image reception and display.  
-🟢 Persistent image storage alongside message history.  
-🟢 End-to-end encryption of image content.  
-🔵 Image format and size validation.  
+#### Image Validation
+
+🔵 Implemented image format validation using Pillow.  
+🔵 Introduced a maximum attachment size of 5 MiB.  
+🔵 Introduced maximum image dimensions of 4096 × 4096 pixels.  
+🔵 Implemented rejection of corrupted and unsupported image files.  
+🔵 Implemented rejection of animated image attachments.  
+🔵 Added attachment validation and transmission error handling.  
+
+#### Multimedia Encryption
+
+🟢 Implemented end-to-end encryption of image content.  
+🟢 Implemented recipient-side image decryption and authentication.  
+🔵 Reused existing conversation keys and AES-256-GCM encryption.  
+🔵 Introduced a dedicated encrypted image payload format.  
+🔵 Authenticated message metadata and multimedia payload types.  
+🔵 Maintained compatibility with the existing encrypted text protocol.  
+🔵 Enforced existing friendship and contact blocking restrictions.  
+🔵 Implemented size-bounded pending message batches.  
+🔵 Preserved encrypted offline delivery and acknowledgment mechanisms.  
+
+#### Multimedia History
+
+🟢 Implemented persistent image storage alongside text messages.  
+🟢 Integrated image rendering into the message history viewer.  
+🟢 Implemented restoration of mixed text and image conversations.  
+🔵 Introduced Base64 serialization of image content in JSONL files.  
+🔵 Preserved original image data in local conversation history.  
+🔵 Maintained compatibility with existing text history files.  
+🔵 Implemented duplicate image message prevention.  
+🔵 Validated stored image records before restoring conversations.  
+
+### Security & Privacy
+
+🔵 Image content is encrypted on the sender's client and decrypted on the recipient's client.  
+🔵 The server routes and stores encrypted image payloads.  
+🔵 Message metadata and payload types are authenticated.  
+🔵 Existing TLS protection provides an additional transport security layer.  
+🔵 Local multimedia history remains isolated by account.  
+
+### Current Limitations
+
+- Supported attachment formats: PNG and JPEG.
+- Maximum attachment size: 5 MiB.
+- Maximum image dimensions: 4096 × 4096 pixels.
+- Maximum inline preview dimensions: 260 × 220 pixels.
+- Animated GIFs are supported through the local emoticon catalog, not as image attachments.
+- Local image history is stored using Base64 encoding, which does not provide encryption at rest.
+- General file attachments, audio and video transmission are outside the current implementation.
 
 ### Validation
 
-🔵 Automated emoticon catalog loading tests.  
-🔵 Automated shortcut recognition tests.  
+🔵 Automated emoticon catalog loading and shortcut recognition tests.  
 🔵 Automated missing catalog and missing image tests.  
-🔵 Verified preservation of Unicode and plain text content.  
-🔵 Successfully passed 256 automated tests after the initial emoticon implementation.  
-🔵 Manual testing of animated emoticon rendering using graphical clients.  
+🔵 Automated image format, size and dimension validation tests.  
+🔵 Automated image encryption and decryption tests.  
+🔵 Tested rejection of modified ciphertext, metadata and payload types.  
+🔵 Automated image history persistence and duplicate prevention tests.  
+🔵 Verified compatibility with existing text messages and emoticons.  
+🔵 Verified encrypted online and offline image delivery through TLS.  
+🔵 Verified mixed text and image conversations.  
+🔵 Verified blocked contact restrictions and invalid attachment rejection.  
+🔵 Verified transmission of images approaching the 5 MiB attachment limit.  
+🔵 Verified size-bounded pending message delivery and acknowledgment.  
+🔵 Successfully passed all 293 automated tests.  
 🟢 PEP 8 and PEP 257 compliance checks using Ruff.  
 
 
@@ -664,25 +722,156 @@ available without the external collection.
   - [x] 5.7 - Encrypted Offline Messaging 🟢
   - [x] 5.8 - Message History Integration 🔵
   - [x] 5.9 - Final Testing & Documentation 🔵
-- [ ] Phase 6 - Multimedia Support 🟢
+- [x] Phase 6 - Multimedia Support 🟢
   - [x] 6.1 - Emoji & Animated Emoticon Support 🟢
     - [x] 6.1.1 - Unicode Emoji Support 🟢
     - [x] 6.1.2 - Emoticon Catalog & Shortcut Recognition 🟣
     - [x] 6.1.3 - Emoticon Picker & Animated Rendering 🟣
     - [x] 6.1.4 - History Integration & Smooth Scaling 🔵
-  - [ ] 6.2 - Image Transmission 🟢
-  - [ ] 6.3 - Multimedia Encryption & History 🟢
-  - [ ] 6.4 - Final Testing & Documentation 🔵
+  - [x] 6.2 - Image Transmission 🟢
+    - [x] 6.2.1 - Image Format & Size Validation 🔵
+    - [x] 6.2.2 - Image Message Protocol 🔵
+    - [x] 6.2.3 - Server Relay & Offline Delivery 🟢
+    - [x] 6.2.4 - Client Networking Integration 🔵
+    - [x] 6.2.5 - Graphical Attachment Selection 🟢
+    - [x] 6.2.6 - Inline Image Rendering 🟢
+  - [x] 6.3 - Multimedia Encryption & History 🟢
+    - [x] 6.3.1 - Image Encryption & Decryption 🟢
+    - [x] 6.3.2 - Multimedia Payload Authentication 🔵
+    - [x] 6.3.3 - Persistent Image History 🟢
+    - [x] 6.3.4 - Multimedia History Rendering 🟢
+  - [x] 6.4 - Final Testing & Documentation 🔵
+    - [x] 6.4.1 - Automated Unit Tests 🔵
+    - [x] 6.4.2 - Network Integration Tests 🔵
+    - [x] 6.4.3 - Code Quality & Ruff Validation 🔵
+    - [x] 6.4.4 - Manual Graphical Testing 🔵
+    - [x] 6.4.5 - Technical Documentation 🔵
 
 ### Optional Future Features
 
-- [ ] Buzz notifications 🟣
+#### Messaging & Conversation
+
+- [x] Unicode emoji support 🟢
 - [x] Animated emoticons 🟣
+- [x] Emoticon selection dialog 🟣
+- [x] Offline messaging 🟣
+- [x] Persistent conversation history 🟢
+- [x] Image attachments 🟢
+- [ ] Buzz notifications and window shaking 🟣
+- [ ] Typing indicators 🟣
+- [ ] Custom message fonts, sizes and colors 🟣
+- [ ] Rich text formatting 🟣
+- [ ] Audibles and animated sound messages 🟣
+- [ ] General file attachments 🟣
+- [ ] File transfer progress and cancellation 🔵
+- [ ] Drag-and-drop file sharing 🟣
+- [ ] Conversation history search 🔵
+- [ ] Conversation history export 🔵
+- [ ] Group conversations and conferences 🟣
+- [ ] Public and private chat rooms 🟣
+- [ ] Broadcast messages to multiple contacts 🟣
+
+#### Contacts & Presence
+
 - [x] Custom avatars 🟣
 - [x] Personal status messages 🟣
-- [x] Offline messaging 🟣
+- [x] Invisible mode 🟣
+- [x] Contact search 🟣
+- [x] Friend requests 🟣
+- [x] Contact blocking and unblocking 🔵
+- [ ] Custom contact groups 🟣
+- [ ] Contact nicknames 🟣
+- [ ] Favorite contacts 🟣
+- [ ] Recent contacts 🟣
+- [ ] Custom presence status presets 🟣
+- [ ] Automatic idle and away detection 🟣
+- [ ] Invisible mode exceptions for individual contacts 🟣
+- [ ] Currently listening to music status 🟣
+- [ ] Birthday reminders 🟣
+- [ ] Contact list import and export 🔵
+
+#### Appearance & Personalization
+
 - [ ] Custom themes and skins 🟣
+- [ ] IMVironments-inspired interactive conversation backgrounds 🟣
+- [ ] Custom conversation wallpapers 🟣
+- [ ] Custom sound themes 🟣
+- [ ] Animated avatars 🟣
+- [ ] Customizable cartoon avatar creator 🟣
+- [ ] Custom emoticon packs 🟣
+- [ ] Customizable conversation toolbars 🟣
+- [ ] Classic and compact buddy list layouts 🟣
+- [ ] Customizable contact list appearance 🟣
+- [ ] Dark mode 🔵
+
+#### Notifications & Desktop Integration
+
+- [x] Unread message indicators 🟣
 - [ ] Sound notifications 🟣
-- [ ] Multiplayer mini-games 🟣
+- [ ] Contact sign-in and sign-out notifications 🟣
+- [ ] Desktop notification pop-ups 🟣
+- [ ] System tray integration 🟣
+- [ ] Minimize to system tray 🟣
+- [ ] Flashing taskbar notifications 🟣
+- [ ] Per-contact notification preferences 🔵
+- [ ] Do Not Disturb mode 🔵
+- [ ] Automatic application startup 🔵
+- [ ] Global keyboard shortcuts 🔵
+
+#### Voice & Video Communication
+
+- [ ] Voice messages 🟣
+- [ ] Voice calls 🟣
 - [ ] Webcam communication 🟣
+- [ ] Video calls 🟣
+- [ ] Voice conferences 🟣
+- [ ] Microphone and webcam settings 🔵
+- [ ] Incoming call notifications 🟣
+- [ ] Call history 🔵
+
+#### Games & Entertainment
+
+- [ ] Multiplayer mini-game invitations 🟣
+- [ ] Tic-Tac-Toe 🟣
+- [ ] Checkers 🟣
+- [ ] Chess 🟣
+- [ ] Connect Four 🟣
+- [ ] Dots and Boxes 🟣
+- [ ] Battleship 🟣
+- [ ] Pool and billiards 🟣
+- [ ] Multiplayer card games 🟣
+- [ ] Drawing and doodle games 🟣
+- [ ] Collaborative drawing canvas 🟣
+- [ ] Game scores and statistics 🔵
+- [ ] Game rematch invitations 🟣
+
+#### Account Management & Security
+
+- [x] Remember ID 🟣
+- [x] Password hashing 🔵
+- [x] TLS-protected communication 🔵
+- [x] End-to-end encrypted messaging 🟢
 - [ ] Password recovery 🔵
+- [ ] Password change 🔵
+- [ ] Account deletion 🔵
+- [ ] Email address verification 🔵
+- [ ] Two-factor authentication 🔵
+- [ ] Graphical identity fingerprint verification 🔵
+- [ ] Encrypted local conversation history 🔵
+- [ ] Secure cryptographic key backup and recovery 🔵
+- [ ] Forward secrecy and automatic key rotation 🔵
+- [ ] End-to-end encrypted group messaging 🔵
+
+#### Application & Infrastructure
+
+- [ ] Dedicated application settings window 🔵
+- [ ] Persistent window positions and dimensions 🔵
+- [ ] Automatic reconnection 🔵
+- [ ] Configurable server connection settings 🔵
+- [ ] Network bandwidth and transfer management 🔵
+- [ ] Multimedia compression and thumbnail generation 🔵
+- [ ] Application localization 🔵
+- [ ] Cross-platform desktop support 🔵
+- [ ] Standalone application installer 🔵
+- [ ] Automatic application updates 🔵
+- [ ] Dedicated server administration interface 🔵

@@ -1,5 +1,7 @@
 """Provide classic emoticon selection and animated rendering."""
 
+from uuid import uuid4
+
 from PySide6.QtCore import QSize, Qt, QUrl, Signal
 from PySide6.QtGui import (
     QIcon,
@@ -32,6 +34,9 @@ UNICODE_EMOJIS = (
     "😡", "😎", "❤️", "👍", "👋", "🎉",
 )
 EMOTICON_HEIGHT = 24
+ATTACHMENT_MAX_WIDTH = 260
+ATTACHMENT_MAX_HEIGHT = 220
+
 
 class EmoticonPicker(QDialog):
     """Display available classic and Unicode emoticons."""
@@ -177,8 +182,6 @@ class EmoticonTranscript(QTextEdit):
             self._update_frame(name)
             movie.start()
 
-        size = movie.currentImage().size()
-
         image_format = QTextImageFormat()
         image_format.setName(name)
         frame = self._smooth_frame(movie)
@@ -208,7 +211,57 @@ class EmoticonTranscript(QTextEdit):
                 )
             else:
                 cursor.insertText(part, formatting)
+    def insert_attachment(
+        self, cursor: QTextCursor, content: bytes,
+    ) -> None:
+        """Insert a scaled image attachment into the transcript."""
+        image = QImage.fromData(content)
 
+        if image.isNull():
+            cursor.insertText("[Unable to display image]")
+            return
+
+        if (
+            image.width() > ATTACHMENT_MAX_WIDTH
+            or image.height() > ATTACHMENT_MAX_HEIGHT
+        ):
+            image = image.scaled(
+                ATTACHMENT_MAX_WIDTH,
+                ATTACHMENT_MAX_HEIGHT,
+                Qt.AspectRatioMode.KeepAspectRatio,
+                Qt.TransformationMode.SmoothTransformation,
+            )
+
+        name = f"attachment:/{uuid4()}"
+
+        self.document().addResource(
+            QTextDocument.ResourceType.ImageResource,
+            QUrl(name),
+            image,
+        )
+
+        image_format = QTextImageFormat()
+        image_format.setName(name)
+        image_format.setWidth(image.width())
+        image_format.setHeight(image.height())
+
+        cursor.insertImage(image_format)
+
+    def insert_message_content(
+        self,
+        cursor: QTextCursor,
+        content: str | bytes,
+        text_format: QTextCharFormat | None = None,
+    ) -> None:
+        """Render text, emoticons or an image attachment."""
+        if isinstance(content, bytes):
+            cursor.insertText("\n")
+            self.insert_attachment(cursor, content)
+            cursor.insertText("\n\n", QTextCharFormat())
+        else:
+            self.insert_emoticons(
+                cursor, content + "\n\n", text_format,
+        )
     def clear(self) -> None:
         """Clear the transcript and release active animations."""
         for movie in self._movies.values():

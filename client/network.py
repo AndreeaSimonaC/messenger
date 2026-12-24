@@ -14,12 +14,19 @@ from client.encryption import derive_conversation_key
 from client.identity_verification import identity_fingerprint
 from client.key_store import KEYS_DIR, ClientIdentity, KeyStore
 from client.message_crypto import (
+    decrypt_image_message,
     decrypt_text_message,
+    encrypt_image_message,
     encrypt_text_message,
 )
 from client.trust_store import ContactTrustStore, TrustStatus
 from shared.avatar import MAX_ENCODED_LENGTH
-from shared.encrypted_message import validate_encrypted_message
+from shared.encrypted_message import (
+    ENCRYPTED_IMAGE_PREFIX,
+    encrypted_content_prefix,
+    validate_encrypted_message,
+)
+from shared.image_validation import read_image
 from shared.key_validation import validate_public_key
 from shared.message_validation import (
     validate_content,
@@ -820,8 +827,8 @@ class MessengerClient:
 
     def _decrypt_received_message(
         self, message: dict[str, str],
-    ) -> dict[str, str]:
-        """Decrypt an authenticated incoming message."""
+    ) -> dict[str, object]:
+        """Decrypt an authenticated incoming text or image message."""
         if self.user is None:
             raise RequestError("Not signed in.")
 
@@ -831,7 +838,13 @@ class MessengerClient:
         try:
             key = self.derive_contact_key(message["sender_id"])
 
+            prefix = encrypted_content_prefix(message["content"])
+
+            if prefix == ENCRYPTED_IMAGE_PREFIX:
+                return decrypt_image_message(key, message)
+
             return decrypt_text_message(key, message)
+
         except RequestError:
             raise
         except InvalidTag as error:
@@ -927,6 +940,30 @@ class MessengerClient:
 
         return events
 
+    def _send_encrypted_message(
+        self, encrypted: dict[str, str],
+    ) -> None:
+        """Send an encrypted message and verify the response."""
+        response = self._request({
+            "type": "send_message",
+            "message_id": encrypted["message_id"],
+            "recipient_id": encrypted["recipient_id"],
+            "timestamp": encrypted["timestamp"],
+            "content": encrypted["content"],
+        }, "message_success")
+
+        try:
+            result = validate_encrypted_message(
+                response.get("message"),
+            )
+        except ValueError:
+            self._close()
+            raise
+
+        if result != encrypted:
+            self._close()
+            raise ValueError("Unexpected message metadata.")
+
     def send_message(
         self, recipient_id: str, content: str,
     ) -> dict[str, str]:
@@ -961,29 +998,54 @@ class MessengerClient:
         except ValueError as error:
             raise RequestError(str(error)) from error
 
-        response = self._request({
-            "type": "send_message",
-            "message_id": encrypted["message_id"],
-            "recipient_id": encrypted["recipient_id"],
-            "timestamp": encrypted["timestamp"],
-            "content": encrypted["content"],
-        }, "message_success")
-
-        try:
-            result = validate_encrypted_message(
-                response.get("message"),
-            )
-        except ValueError:
-            self._close()
-            raise
-
-        if result != encrypted:
-            self._close()
-            raise ValueError("Unexpected message metadata.")
+        self._send_encrypted_message(encrypted)
 
         return message
 
-    def get_pending_messages(self) -> list[dict[str, str]]:
+    def send_image(
+        self, recipient_id: str, path: Path,
+    ) -> dict[str, object]:
+        """Validate, encrypt and send an image to a contact."""
+        if self.user is None:
+            raise RequestError("Not signed in.")
+
+        try:
+            validate_identifier(recipient_id, "recipient ID")
+        except ValueError as error:
+            raise RequestError(str(error)) from error
+
+        sender_id = self.user["user_id"]
+
+        if sender_id == recipient_id:
+            raise RequestError("You cannot message yourself.")
+
+        try:
+            content, _ = read_image(path)
+        except OSError as error:
+            raise RequestError("Unable to read image file.") from error
+        except ValueError as error:
+            raise RequestError(str(error)) from error
+
+        message = {
+            "message_id": str(uuid4()),
+            "sender_id": sender_id,
+            "recipient_id": recipient_id,
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "content": content,
+        }
+
+        try:
+            key = self.derive_contact_key(recipient_id)
+            encrypted = encrypt_image_message(key, message)
+        except RequestError:
+            raise
+        except ValueError as error:
+            raise RequestError(str(error)) from error
+
+        self._send_encrypted_message(encrypted)
+
+        return message
+    def get_pending_messages(self) -> list[dict[str, object]]:
         """Retrieve and decrypt messages awaiting delivery."""
         if self.user is None:
             raise ConnectionError("Not signed in.")

@@ -1,5 +1,6 @@
 """Manage persistent Port2K accounts and friendships in SQLite."""
 
+import json
 import sqlite3
 from contextlib import closing
 from datetime import datetime, timezone
@@ -8,6 +9,7 @@ from uuid import uuid4
 
 from shared.key_validation import validate_public_key
 from shared.message_validation import validate_identifier
+from shared.protocol import MAX_MESSAGE_SIZE
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
 DATABASE_PATH = ROOT_DIR / "data" / "port2k.db"
@@ -611,28 +613,38 @@ class Database:
     def get_pending_messages(
         self, recipient_id: str,
     ) -> list[dict[str, str]]:
-        """Retrieve messages awaiting delivery to an account.
+        """Retrieve a bounded batch of pending messages."""
+        max_batch_bytes = MAX_MESSAGE_SIZE - 4096
+        batch_bytes = 2
+        messages = []
 
-        Args:
-            recipient_id: Identifier of the receiving account.
-
-        Returns:
-            Up to 32 pending messages in chronological order.
-        """
         with closing(self._connect()) as connection:
             rows = connection.execute(
                 """
                 SELECT message_id, sender_id, recipient_id,
-                       timestamp, content
+                    timestamp, content
                 FROM pending_messages
                 WHERE recipient_id = ?
                 ORDER BY timestamp, message_id
                 LIMIT 32
                 """,
                 (recipient_id,),
-            ).fetchall()
+            )
 
-            return [dict(row) for row in rows]
+            for row in rows:
+                record = dict(row)
+                record_bytes = len(
+                    json.dumps(record).encode("utf-8"),
+                ) + 2
+
+                if batch_bytes + record_bytes > max_batch_bytes:
+                    break
+
+                messages.append(record)
+                batch_bytes += record_bytes
+
+        return messages
+
 
     def acknowledge_message(
         self, recipient_id: str, message_id: str,

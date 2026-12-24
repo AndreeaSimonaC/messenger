@@ -7,6 +7,7 @@ from tempfile import TemporaryDirectory
 from uuid import uuid4
 
 from client.history import HistoryStore
+from tests.test_image_validation import create_image
 
 
 class HistoryTests(unittest.TestCase):
@@ -27,8 +28,8 @@ class HistoryTests(unittest.TestCase):
 
     def _message(
         self, sender: str, recipient: str,
-        content: str = "Hello!",
-    ) -> dict[str, str]:
+        content: str | bytes = "Hello!",
+    ) -> dict[str, object]:
         """Create a valid test message.
 
         Args:
@@ -168,6 +169,86 @@ class HistoryTests(unittest.TestCase):
             restored.contact_ids(),
             sorted([self.bob, self.charlie]),
         )
+    def test_image_persistence(self) -> None:
+        """Preserve images across history reinitialization."""
+        message = self._message(
+            self.alice, self.bob, create_image("PNG"),
+        )
 
+        self.assertTrue(self.history.append(message))
+
+        restored = HistoryStore(self.alice, self.root)
+
+        self.assertEqual(
+            restored.load_conversation(self.bob), [message],
+        )
+
+    def test_mixed_history(self) -> None:
+        """Preserve text and image messages together."""
+        messages = [
+            self._message(self.alice, self.bob, "Hello!"),
+            self._message(self.bob, self.alice, create_image("PNG")),
+            self._message(self.alice, self.bob, create_image("JPEG")),
+            self._message(self.bob, self.alice, "Nice photo!"),
+        ]
+
+        for message in messages:
+            self.history.append(message)
+
+        restored = HistoryStore(self.alice, self.root)
+
+        self.assertEqual(
+            restored.load_conversation(self.bob), messages,
+        )
+
+    def test_duplicate_image(self) -> None:
+        """Prevent duplicate image history records."""
+        message = self._message(
+            self.alice, self.bob, create_image("PNG"),
+        )
+
+        self.assertTrue(self.history.append(message))
+        self.assertFalse(self.history.append(message))
+
+        restored = HistoryStore(self.alice, self.root)
+
+        self.assertFalse(restored.append(message))
+
+    def test_invalid_image(self) -> None:
+        """Reject invalid image history content."""
+        message = self._message(
+            self.alice, self.bob, b"Invalid image",
+        )
+
+        with self.assertRaises(ValueError):
+            self.history.append(message)
+
+    def test_unrelated_image(self) -> None:
+        """Reject images unrelated to the current account."""
+        message = self._message(
+            self.bob, self.charlie, create_image("PNG"),
+        )
+
+        with self.assertRaises(ValueError):
+            self.history.append(message)
+
+    def test_corrupted_image_history(self) -> None:
+        """Reject corrupted stored image records."""
+        message = self._message(
+            self.alice, self.bob, create_image("PNG"),
+        )
+
+        self.history.append(message)
+
+        stored = self.history.path.read_text(encoding="utf-8")
+        stored = stored.replace(
+            '"content_type": "image"',
+            '"content_type": "invalid"',
+        )
+
+        self.history.path.write_text(stored, encoding="utf-8")
+
+        with self.assertRaises(ValueError):
+            HistoryStore(self.alice, self.root)
 if __name__ == "__main__":
     unittest.main()

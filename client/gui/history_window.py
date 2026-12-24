@@ -141,9 +141,9 @@ class HistoryWindow(QMainWindow):
 
             cursor.insertText(f"[{timestamp}] {name}\n")
 
-            self.transcript.insert_emoticons(
+            self.transcript.insert_message_content(
                 cursor,
-                message["content"] + "\n\n",
+                message["content"],
             )
 
         self.transcript.moveCursor(
