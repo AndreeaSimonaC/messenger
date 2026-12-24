@@ -29,10 +29,16 @@ Port2K is developed as a university Python project using a client-server archite
 - **Testing & Code Quality:** unittest, Ruff
 - **Version Control:** Git, GitHub
 
-### Planned
+### Cryptography & Multimedia
 
-- End-to-end encryption
-- Multimedia messaging and image processing (Pillow)
+- Argon2id password hashing
+- TLS-protected connections
+- X25519 key exchange
+- Ed25519 identity keys
+- HKDF-SHA256 key derivation
+- AES-256-GCM authenticated encryption
+- Pillow image processing
+- PySide6 animated GIF rendering
 
 ## Development Setup
 
@@ -444,6 +450,226 @@ with the next steps.
 🔵 Verified graphical application stability using multiple clients.  
 🟢 PEP 8 and PEP 257 compliance checks using Ruff.  
 
+## Phase 5 - End-to-End Encryption
+
+**Status:** Completed
+
+### Implementation
+
+#### Cryptographic Utilities
+
+🔵 Implemented X25519 asymmetric key exchange.  
+🔵 Implemented HKDF-SHA256 symmetric key derivation.  
+🔵 Integrated AES-256-GCM authenticated encryption.  
+🔵 Implemented cryptographically secure nonce generation.  
+🔵 Introduced authentication of message metadata.  
+
+#### Client Identity & Key Management
+
+🟢 Implemented client-side cryptographic identity generation.  
+🟢 Implemented persistent local private key storage.  
+🔵 Introduced X25519 and Ed25519 identity key pairs.  
+🔵 Protected private keys with password-encrypted PKCS8 serialization.  
+🔵 Excluded private keys from version control.  
+🔵 Implemented automatic identity initialization after authentication.  
+
+#### Public Key Distribution
+
+🔵 Implemented persistent public key storage using SQLite.  
+🔵 Introduced authenticated public key registration and retrieval.  
+🔵 Restricted key retrieval to accepted contacts.  
+🔵 Enforced existing contact blocking restrictions.  
+🔵 Prevented unauthorized public key replacement and identity spoofing.  
+
+#### Identity Verification
+
+🔵 Implemented SHA-256 identity fingerprints.  
+🔵 Bound identity fingerprints to permanent account identifiers.  
+🔵 Implemented persistent contact identity trust storage.  
+🔵 Introduced contact identity verification utilities.  
+🔵 Implemented detection of unexpected public key changes.  
+🔵 Derived independent symmetric keys for each conversation.  
+
+#### Encrypted Message Transmission
+
+🟢 Implemented client-side message encryption before transmission.  
+🟢 Implemented recipient-side message decryption.  
+🟢 Enabled end-to-end encrypted real-time text messaging.  
+🟢 Enabled encrypted offline message delivery.  
+🔵 Implemented encrypted message format validation.  
+🔵 Prevented transmission of plaintext message content through the server.  
+🔵 Stored pending messages in encrypted form on the server.  
+🔵 Maintained delivery acknowledgment and duplicate prevention mechanisms.  
+
+#### Message History Integration
+
+🟢 Preserved local conversation history functionality.  
+🔵 Integrated encryption and decryption with existing message logging.  
+🔵 Maintained compatibility with Unicode message content.  
+🔵 Preserved compatibility with existing local plaintext history files.  
+
+#### Security & Privacy
+
+🟢 Message content is encrypted on the sender's client and decrypted on the recipient's client.  
+🔵 Private cryptographic keys remain on client devices.  
+🔵 The server routes and stores encrypted message content.  
+🔵 Message metadata remains authenticated and validated.  
+🔵 Existing TLS protection provides an additional transport security layer.  
+
+### Validation
+
+🔵 Automated cryptographic utility tests.  
+🔵 Automated private key storage tests.  
+🔵 Automated public key registration and distribution tests.  
+🔵 Automated identity fingerprint and trust storage tests.  
+🔵 Automated conversation key derivation tests.  
+🔵 Automated message encryption and decryption tests.  
+🔵 Tested rejection of modified ciphertext and metadata.  
+🔵 Verified encrypted real-time and offline message transmission.  
+🔵 Verified compatibility with persistent message history.  
+🔵 Successfully passed 249 automated tests at the completion of Phase 5.  
+🟢 PEP 8 and PEP 257 compliance checks using Ruff.  
+
+### Current Limitations
+
+The server can access routing metadata but does not need access to
+plaintext message content.
+
+Local message history is stored in decrypted form on the client device.
+End-to-end encryption does not provide encryption of local history files.
+
+Identity verification utilities are implemented at the client logic level.
+Independent fingerprint verification is required to establish trust
+beyond the server-provided public keys.
+
+The current implementation uses persistent conversation keys and does
+not implement forward secrecy or automatic private key recovery.
+
+
+## Phase 6 - Multimedia Support
+
+**Status:** In Progress
+
+### Implementation
+
+#### Emoji Support
+
+🟢 Implemented support for standard Unicode emojis.  
+🟢 Preserved emoji content during encrypted message transmission.  
+🟢 Maintained emoji compatibility with persistent message history.  
+
+#### Animated Emoticons
+
+🟣 Integrated an optional collection of 119 classic animated emoticons.  
+🟣 Implemented automatic recognition of textual emoticon shortcuts.  
+🟣 Added a graphical emoticon selection dialog.  
+🟣 Implemented animated GIF rendering in conversation windows.  
+🟣 Implemented animated emoticon rendering in message history.  
+🔵 Implemented case-insensitive emoticon shortcut matching.  
+🔵 Prioritized longer shortcuts when multiple matches overlap.  
+🔵 Implemented smooth image scaling while preserving aspect ratios.  
+🔵 Added graceful handling of missing emoticon assets.  
+🔵 Maintained compatibility with the existing encrypted messaging protocol.  
+
+#### Third-Party Assets & Attribution
+
+The classic Yahoo Messenger emoticon GIFs and their shortcut mappings
+were obtained from the following third-party repository:
+
+- **Repository:** [ym_emo_fb](https://github.com/chinhodado/ym_emo_fb)
+- **Repository author:** chinhodado
+- **Asset collection:** 119 GIF files
+- **Local directory:** `data/emoticons/yahoo/`
+
+The graphical assets are associated with the original Yahoo Messenger
+emoticon collection and were not created as part of Port2K.
+
+The emoticon catalog integration, shortcut recognition, selection dialog
+and rendering functionality were implemented specifically for Port2K.
+
+The external assets are stored locally and are not distributed as part
+of the Port2K repository. Standard Unicode emoji support remains
+available without the external collection.
+
+#### Image Transmission
+
+🟢 Implemented PNG and JPEG image selection and transmission.  
+🟢 Implemented real-time image reception and display.  
+🟢 Enabled image transmission to offline contacts.  
+🟣 Integrated the Photos and Attach conversation toolbar buttons.  
+🟣 Implemented inline image previews in conversation windows.  
+🔵 Preserved original image proportions during preview rendering.  
+🔵 Preserved unfinished text drafts during image transmission.  
+🔵 Maintained GUI responsiveness through the dedicated network worker.  
+
+#### Image Validation
+
+🔵 Implemented image format validation using Pillow.  
+🔵 Introduced a maximum attachment size of 5 MiB.  
+🔵 Introduced maximum image dimensions of 4096 × 4096 pixels.  
+🔵 Implemented rejection of corrupted and unsupported image files.  
+🔵 Implemented rejection of animated image attachments.  
+🔵 Added attachment validation and transmission error handling.  
+
+#### Multimedia Encryption
+
+🟢 Implemented end-to-end encryption of image content.  
+🟢 Implemented recipient-side image decryption and authentication.  
+🔵 Reused existing conversation keys and AES-256-GCM encryption.  
+🔵 Introduced a dedicated encrypted image payload format.  
+🔵 Authenticated message metadata and multimedia payload types.  
+🔵 Maintained compatibility with the existing encrypted text protocol.  
+🔵 Enforced existing friendship and contact blocking restrictions.  
+🔵 Implemented size-bounded pending message batches.  
+🔵 Preserved encrypted offline delivery and acknowledgment mechanisms.  
+
+#### Multimedia History
+
+🟢 Implemented persistent image storage alongside text messages.  
+🟢 Integrated image rendering into the message history viewer.  
+🟢 Implemented restoration of mixed text and image conversations.  
+🔵 Introduced Base64 serialization of image content in JSONL files.  
+🔵 Preserved original image data in local conversation history.  
+🔵 Maintained compatibility with existing text history files.  
+🔵 Implemented duplicate image message prevention.  
+🔵 Validated stored image records before restoring conversations.  
+
+### Security & Privacy
+
+🔵 Image content is encrypted on the sender's client and decrypted on the recipient's client.  
+🔵 The server routes and stores encrypted image payloads.  
+🔵 Message metadata and payload types are authenticated.  
+🔵 Existing TLS protection provides an additional transport security layer.  
+🔵 Local multimedia history remains isolated by account.  
+
+### Current Limitations
+
+- Supported attachment formats: PNG and JPEG.
+- Maximum attachment size: 5 MiB.
+- Maximum image dimensions: 4096 × 4096 pixels.
+- Maximum inline preview dimensions: 260 × 220 pixels.
+- Animated GIFs are supported through the local emoticon catalog, not as image attachments.
+- Local image history is stored using Base64 encoding, which does not provide encryption at rest.
+- General file attachments, audio and video transmission are outside the current implementation.
+
+### Validation
+
+🔵 Automated emoticon catalog loading and shortcut recognition tests.  
+🔵 Automated missing catalog and missing image tests.  
+🔵 Automated image format, size and dimension validation tests.  
+🔵 Automated image encryption and decryption tests.  
+🔵 Tested rejection of modified ciphertext, metadata and payload types.  
+🔵 Automated image history persistence and duplicate prevention tests.  
+🔵 Verified compatibility with existing text messages and emoticons.  
+🔵 Verified encrypted online and offline image delivery through TLS.  
+🔵 Verified mixed text and image conversations.  
+🔵 Verified blocked contact restrictions and invalid attachment rejection.  
+🔵 Verified transmission of images approaching the 5 MiB attachment limit.  
+🔵 Verified size-bounded pending message delivery and acknowledgment.  
+🔵 Successfully passed all 293 automated tests.  
+🟢 PEP 8 and PEP 257 compliance checks using Ruff.  
+
+
 ## Development Progress
 
 - [x] Phase 0 - Project Initialization 🔵
@@ -480,7 +706,7 @@ with the next steps.
   - [x] 3.6 - Unread Message Notifications 🟣
   - [x] 3.7 - Testing & Documentation 🔵
 - [x] Phase 4 - Graphical User Interface 🟢
-- [ ] Phase 5 - End-to-End Encryption 🟢
+- [x] Phase 5 - End-to-End Encryption 🟢
   - [x] 5.1 - Cryptographic Utilities 🔵
   - [x] 5.2 - Client Key Generation & Secure Storage 🔵
   - [x] 5.3 - Public Key Registration & Distribution 🔵
@@ -496,17 +722,156 @@ with the next steps.
   - [x] 5.7 - Encrypted Offline Messaging 🟢
   - [x] 5.8 - Message History Integration 🔵
   - [x] 5.9 - Final Testing & Documentation 🔵
-- [ ] Phase 6 - Multimedia Support 🟢
+- [x] Phase 6 - Multimedia Support 🟢
+  - [x] 6.1 - Emoji & Animated Emoticon Support 🟢
+    - [x] 6.1.1 - Unicode Emoji Support 🟢
+    - [x] 6.1.2 - Emoticon Catalog & Shortcut Recognition 🟣
+    - [x] 6.1.3 - Emoticon Picker & Animated Rendering 🟣
+    - [x] 6.1.4 - History Integration & Smooth Scaling 🔵
+  - [x] 6.2 - Image Transmission 🟢
+    - [x] 6.2.1 - Image Format & Size Validation 🔵
+    - [x] 6.2.2 - Image Message Protocol 🔵
+    - [x] 6.2.3 - Server Relay & Offline Delivery 🟢
+    - [x] 6.2.4 - Client Networking Integration 🔵
+    - [x] 6.2.5 - Graphical Attachment Selection 🟢
+    - [x] 6.2.6 - Inline Image Rendering 🟢
+  - [x] 6.3 - Multimedia Encryption & History 🟢
+    - [x] 6.3.1 - Image Encryption & Decryption 🟢
+    - [x] 6.3.2 - Multimedia Payload Authentication 🔵
+    - [x] 6.3.3 - Persistent Image History 🟢
+    - [x] 6.3.4 - Multimedia History Rendering 🟢
+  - [x] 6.4 - Final Testing & Documentation 🔵
+    - [x] 6.4.1 - Automated Unit Tests 🔵
+    - [x] 6.4.2 - Network Integration Tests 🔵
+    - [x] 6.4.3 - Code Quality & Ruff Validation 🔵
+    - [x] 6.4.4 - Manual Graphical Testing 🔵
+    - [x] 6.4.5 - Technical Documentation 🔵
 
 ### Optional Future Features
 
-- [ ] Buzz notifications 🟣
-- [ ] Animated emoticons 🟣
+#### Messaging & Conversation
+
+- [x] Unicode emoji support 🟢
+- [x] Animated emoticons 🟣
+- [x] Emoticon selection dialog 🟣
+- [x] Offline messaging 🟣
+- [x] Persistent conversation history 🟢
+- [x] Image attachments 🟢
+- [ ] Buzz notifications and window shaking 🟣
+- [ ] Typing indicators 🟣
+- [ ] Custom message fonts, sizes and colors 🟣
+- [ ] Rich text formatting 🟣
+- [ ] Audibles and animated sound messages 🟣
+- [ ] General file attachments 🟣
+- [ ] File transfer progress and cancellation 🔵
+- [ ] Drag-and-drop file sharing 🟣
+- [ ] Conversation history search 🔵
+- [ ] Conversation history export 🔵
+- [ ] Group conversations and conferences 🟣
+- [ ] Public and private chat rooms 🟣
+- [ ] Broadcast messages to multiple contacts 🟣
+
+#### Contacts & Presence
+
 - [x] Custom avatars 🟣
 - [x] Personal status messages 🟣
-- [x] Offline messaging 🟣
+- [x] Invisible mode 🟣
+- [x] Contact search 🟣
+- [x] Friend requests 🟣
+- [x] Contact blocking and unblocking 🔵
+- [ ] Custom contact groups 🟣
+- [ ] Contact nicknames 🟣
+- [ ] Favorite contacts 🟣
+- [ ] Recent contacts 🟣
+- [ ] Custom presence status presets 🟣
+- [ ] Automatic idle and away detection 🟣
+- [ ] Invisible mode exceptions for individual contacts 🟣
+- [ ] Currently listening to music status 🟣
+- [ ] Birthday reminders 🟣
+- [ ] Contact list import and export 🔵
+
+#### Appearance & Personalization
+
 - [ ] Custom themes and skins 🟣
+- [ ] IMVironments-inspired interactive conversation backgrounds 🟣
+- [ ] Custom conversation wallpapers 🟣
+- [ ] Custom sound themes 🟣
+- [ ] Animated avatars 🟣
+- [ ] Customizable cartoon avatar creator 🟣
+- [ ] Custom emoticon packs 🟣
+- [ ] Customizable conversation toolbars 🟣
+- [ ] Classic and compact buddy list layouts 🟣
+- [ ] Customizable contact list appearance 🟣
+- [ ] Dark mode 🔵
+
+#### Notifications & Desktop Integration
+
+- [x] Unread message indicators 🟣
 - [ ] Sound notifications 🟣
-- [ ] Multiplayer mini-games 🟣
+- [ ] Contact sign-in and sign-out notifications 🟣
+- [ ] Desktop notification pop-ups 🟣
+- [ ] System tray integration 🟣
+- [ ] Minimize to system tray 🟣
+- [ ] Flashing taskbar notifications 🟣
+- [ ] Per-contact notification preferences 🔵
+- [ ] Do Not Disturb mode 🔵
+- [ ] Automatic application startup 🔵
+- [ ] Global keyboard shortcuts 🔵
+
+#### Voice & Video Communication
+
+- [ ] Voice messages 🟣
+- [ ] Voice calls 🟣
 - [ ] Webcam communication 🟣
+- [ ] Video calls 🟣
+- [ ] Voice conferences 🟣
+- [ ] Microphone and webcam settings 🔵
+- [ ] Incoming call notifications 🟣
+- [ ] Call history 🔵
+
+#### Games & Entertainment
+
+- [ ] Multiplayer mini-game invitations 🟣
+- [ ] Tic-Tac-Toe 🟣
+- [ ] Checkers 🟣
+- [ ] Chess 🟣
+- [ ] Connect Four 🟣
+- [ ] Dots and Boxes 🟣
+- [ ] Battleship 🟣
+- [ ] Pool and billiards 🟣
+- [ ] Multiplayer card games 🟣
+- [ ] Drawing and doodle games 🟣
+- [ ] Collaborative drawing canvas 🟣
+- [ ] Game scores and statistics 🔵
+- [ ] Game rematch invitations 🟣
+
+#### Account Management & Security
+
+- [x] Remember ID 🟣
+- [x] Password hashing 🔵
+- [x] TLS-protected communication 🔵
+- [x] End-to-end encrypted messaging 🟢
 - [ ] Password recovery 🔵
+- [ ] Password change 🔵
+- [ ] Account deletion 🔵
+- [ ] Email address verification 🔵
+- [ ] Two-factor authentication 🔵
+- [ ] Graphical identity fingerprint verification 🔵
+- [ ] Encrypted local conversation history 🔵
+- [ ] Secure cryptographic key backup and recovery 🔵
+- [ ] Forward secrecy and automatic key rotation 🔵
+- [ ] End-to-end encrypted group messaging 🔵
+
+#### Application & Infrastructure
+
+- [ ] Dedicated application settings window 🔵
+- [ ] Persistent window positions and dimensions 🔵
+- [ ] Automatic reconnection 🔵
+- [ ] Configurable server connection settings 🔵
+- [ ] Network bandwidth and transfer management 🔵
+- [ ] Multimedia compression and thumbnail generation 🔵
+- [ ] Application localization 🔵
+- [ ] Cross-platform desktop support 🔵
+- [ ] Standalone application installer 🔵
+- [ ] Automatic application updates 🔵
+- [ ] Dedicated server administration interface 🔵

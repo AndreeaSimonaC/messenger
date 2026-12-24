@@ -1,5 +1,7 @@
 """Execute Port2K network operations outside the graphical thread."""
 
+from pathlib import Path
+
 from PySide6.QtCore import QObject, QTimer, Signal, Slot
 
 from client.network import MessengerClient, RequestError
@@ -404,6 +406,25 @@ class NetworkWorker(QObject):
 
         self.message_sent.emit(message)
 
+    @Slot(str, str)
+    def send_image(self, recipient_id: str, path: str) -> None:
+        """Send an image through the network client."""
+        if self._client.user is None:
+            self.message_failed.emit(recipient_id, "Not signed in.")
+            return
+
+        try:
+            message = self._client.send_image(
+                recipient_id, Path(path),
+            )
+        except RequestError as error:
+            self.message_failed.emit(recipient_id, str(error))
+            return
+        except (OSError, ValueError):
+            self._handle_connection_loss()
+            return
+
+        self.message_sent.emit(message)
     @Slot()
     def refresh_pending_messages(self) -> None:
         """Retrieve messages awaiting delivery."""

@@ -3,15 +3,16 @@
 from datetime import datetime
 
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QTextCursor
 from PySide6.QtWidgets import (
     QComboBox,
     QLabel,
     QMainWindow,
-    QPlainTextEdit,
     QVBoxLayout,
     QWidget,
 )
 
+from client.gui.emoticon_widgets import EmoticonTranscript
 from client.history import HistoryStore
 
 
@@ -57,8 +58,7 @@ class HistoryWindow(QMainWindow):
 
         layout.addWidget(self.contact_selector)
 
-        self.transcript = QPlainTextEdit()
-        self.transcript.setReadOnly(True)
+        self.transcript = EmoticonTranscript()
 
         layout.addWidget(self.transcript, 1)
 
@@ -108,10 +108,14 @@ class HistoryWindow(QMainWindow):
 
     def _display_messages(self) -> None:
         """Display stored messages for the selected contact."""
+        self.transcript.clear()
+
         contact_id = self.contact_selector.currentData()
 
         if not isinstance(contact_id, str):
-            self.transcript.setPlainText("No conversations available.")
+            self.transcript.setPlainText(
+                "No conversations available.",
+            )
             return
 
         messages = self._history.load_conversation(contact_id)
@@ -119,7 +123,10 @@ class HistoryWindow(QMainWindow):
         contact = self._contacts.get(contact_id, {})
         contact_name = contact.get("display_name", contact_id)
 
-        entries = []
+        if not messages:
+            self.transcript.setPlainText("No saved messages.")
+
+        cursor = self.transcript.textCursor()
 
         for message in messages:
             timestamp = datetime.fromisoformat(
@@ -132,12 +139,15 @@ class HistoryWindow(QMainWindow):
                 else contact_name
             )
 
-            entries.append(
-                f"[{timestamp}] {name}\n{message['content']}",
+            cursor.insertText(f"[{timestamp}] {name}\n")
+
+            self.transcript.insert_message_content(
+                cursor,
+                message["content"],
             )
 
-        self.transcript.setPlainText(
-            "\n\n".join(entries) if entries else "No saved messages.",
+        self.transcript.moveCursor(
+            QTextCursor.MoveOperation.Start,
         )
 
         self.statusBar().showMessage(

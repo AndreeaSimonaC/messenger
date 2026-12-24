@@ -10,6 +10,7 @@ from PySide6.QtGui import (
     QTextCursor,
 )
 from PySide6.QtWidgets import (
+    QFileDialog,
     QFrame,
     QHBoxLayout,
     QLabel,
@@ -18,11 +19,14 @@ from PySide6.QtWidgets import (
     QPushButton,
     QStatusBar,
     QTabWidget,
-    QTextEdit,
     QVBoxLayout,
     QWidget,
 )
 
+from client.gui.emoticon_widgets import (
+    EmoticonPicker,
+    EmoticonTranscript,
+)
 from client.gui.profile_dialog import avatar_pixmap
 from shared.message_validation import validate_content
 
@@ -53,6 +57,7 @@ class ConversationWidget(QWidget):
     """Display messages and profile information for one contact."""
 
     send_requested = Signal(str, str)
+    send_image_requested = Signal(str, str)
     history_requested = Signal(str)
     title_changed = Signal(str)
 
@@ -76,6 +81,7 @@ class ConversationWidget(QWidget):
         self.recipient_id = contact["user_id"]
         self._message_ids: set[str] = set()
         self._busy = False
+        self._attachment_buttons: list[QPushButton] = []
 
         self._build_ui()
         self.update_contact(contact)
@@ -113,9 +119,7 @@ class ConversationWidget(QWidget):
             old_messages, 0, Qt.AlignmentFlag.AlignLeft,
         )
 
-        self.transcript = QTextEdit()
-        self.transcript.setReadOnly(True)
-        self.transcript.setAcceptRichText(False)
+        self.transcript = EmoticonTranscript()
         conversation.addWidget(self.transcript, 1)
 
         conversation.addLayout(self._create_toolbar(
@@ -167,12 +171,40 @@ class ConversationWidget(QWidget):
 
         for name in names:
             button = QPushButton(name)
-            button.setEnabled(False)
-            button.setToolTip("Available in a future phase.")
+
+            if name == "Emojis":
+                button.clicked.connect(self._show_emoticons)
+                button.setToolTip("Choose an emoticon.")
+
+            elif name in ("Photos", "Attach"):
+                button.clicked.connect(self._select_image)
+                button.setToolTip("Send a PNG or JPEG image.")
+                self._attachment_buttons.append(button)
+
+            else:
+                button.setEnabled(False)
+                button.setToolTip("Available in a future phase.")
+
             toolbar.addWidget(button)
 
         toolbar.addStretch()
         return toolbar
+
+    def _show_emoticons(self) -> None:
+        """Open the emoticon picker for the current conversation."""
+        if self._busy:
+            return
+
+        picker = EmoticonPicker(
+            self.transcript.emoticons,
+            self,
+        )
+
+        picker.selected.connect(self.editor.insertPlainText)
+        picker.exec()
+        picker.deleteLater()
+
+        self.editor.setFocus()
 
     def _create_profile_sidebar(self) -> QFrame:
         """Create the profile area for both participants.
@@ -280,6 +312,29 @@ class ConversationWidget(QWidget):
         """Request the complete history for this contact."""
         self.history_requested.emit(self.recipient_id)
 
+    def _select_image(self) -> None:
+        """Select an image and submit it for transmission."""
+        if self._busy:
+            return
+
+        path, _ = QFileDialog.getOpenFileName(
+            self,
+            "Send an image",
+            "",
+            "Images (*.png *.jpg *.jpeg)",
+        )
+
+        if not path:
+            return
+
+        self.set_busy(True)
+        self._status.showMessage("Sending image...")
+
+        self.send_image_requested.emit(
+            self.recipient_id, path,
+        )
+
+
     def _submit(self) -> None:
         """Validate and submit the current message draft."""
         if self._busy:
@@ -303,11 +358,12 @@ class ConversationWidget(QWidget):
         self._busy = busy
         self.editor.setReadOnly(busy)
         self.send_button.setEnabled(not busy)
-
+        for button in self._attachment_buttons:
+            button.setEnabled(not busy)
         if busy:
             self._status.showMessage("Sending message...")
 
-    def append_message(self, message: dict[str, str]) -> None:
+    def append_message(self, message: dict[str, object]) -> None:
         """Display a message belonging to this conversation.
 
         Args:
@@ -358,19 +414,23 @@ class ConversationWidget(QWidget):
         cursor.movePosition(QTextCursor.MoveOperation.End)
 
         cursor.insertText(f"[{timestamp}] {name}: ", header)
-        cursor.insertText(message["content"] + "\n\n", content)
+
+        self.transcript.insert_message_content(
+            cursor,
+            message["content"],
+            content,
+        )
 
         self.transcript.setTextCursor(cursor)
         self.transcript.ensureCursorVisible()
 
-    def show_sent_message(self, message: dict[str, str]) -> None:
-        """Display an accepted message and clear its draft.
-
-        Args:
-            message: Message accepted by the server.
-        """
+    def show_sent_message(self, message: dict[str, object]) -> None:
+        """Display an accepted message and restore its controls."""
         self.append_message(message)
-        self.editor.clear()
+
+        if isinstance(message["content"], str):
+            self.editor.clear()
+
         self.set_busy(False)
         self.editor.setFocus()
         self._status.showMessage("Message sent.", 3000)

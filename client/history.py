@@ -1,9 +1,13 @@
 """Manage persistent local conversation history using JSON Lines."""
 
 import json
+from base64 import b64decode, b64encode
+from binascii import Error
 from datetime import datetime
 from pathlib import Path
 
+from shared.encrypted_message import message_metadata
+from shared.image_validation import MAX_IMAGE_BYTES, validate_image
 from shared.message_validation import (
     validate_identifier,
     validate_message,
@@ -29,25 +33,29 @@ class HistoryStore:
 
         self.user_id = user_id
         self.path = root / user_id / "messages.jsonl"
-        self._messages: dict[str, dict[str, str]] = {}
+        self._messages: dict[str, dict[str, object]] = {}
 
         self._load()
 
     def _validate_record(
         self, message: object,
-    ) -> dict[str, str]:
-        """Validate a message and verify account participation.
+    ) -> dict[str, object]:
+        """Validate a message and verify account participation."""
+        if not isinstance(message, dict):
+            raise ValueError("Invalid history record.")
 
-        Args:
-            message: Message record to validate.
+        content = message.get("content")
 
-        Returns:
-            Validated message record.
+        if isinstance(content, bytes):
+            metadata = message_metadata(message)
+            validate_image(content)
 
-        Raises:
-            ValueError: If the record is invalid or unrelated.
-        """
-        record = validate_message(message)
+            record = {
+                **metadata,
+                "content": content,
+            }
+        else:
+            record = validate_message(message)
 
         if self.user_id not in (
             record["sender_id"], record["recipient_id"],
@@ -55,6 +63,58 @@ class HistoryStore:
             raise ValueError("Message does not belong to this account.")
 
         return record
+
+    @staticmethod
+    def _serialize_record(
+        record: dict[str, object],
+    ) -> dict[str, object]:
+        """Convert a message into a JSON-compatible record."""
+        content = record["content"]
+
+        if isinstance(content, bytes):
+            return {
+                **record,
+                "content_type": "image",
+                "content": b64encode(content).decode("ascii"),
+            }
+
+        return record.copy()
+
+
+    @staticmethod
+    def _deserialize_record(
+        record: object,
+    ) -> dict[str, object]:
+        """Restore a message from its stored JSON representation."""
+        if not isinstance(record, dict):
+            raise ValueError("Invalid history record.")
+
+        result = record.copy()
+
+        if "content_type" not in result:
+            if not isinstance(result.get("content"), str):
+                raise ValueError("Invalid text history content.")
+
+            return result
+
+        if result.pop("content_type") != "image":
+            raise ValueError("Unsupported history content type.")
+
+        content = result.get("content")
+        max_encoded_length = 4 * ((MAX_IMAGE_BYTES + 2) // 3)
+
+        if (
+            not isinstance(content, str)
+            or len(content) > max_encoded_length
+        ):
+            raise ValueError("Invalid image history content.")
+
+        try:
+            result["content"] = b64decode(content, validate=True)
+        except (Error, ValueError) as error:
+            raise ValueError("Invalid image encoding.") from error
+
+        return result
 
     def _load(self) -> None:
         """Load existing message records from the history file."""
@@ -64,7 +124,8 @@ class HistoryStore:
         with self.path.open(encoding="utf-8") as file:
             for number, line in enumerate(file, start=1):
                 try:
-                    record = self._validate_record(json.loads(line))
+                    stored = self._deserialize_record(json.loads(line))
+                    record = self._validate_record(stored)
                 except ValueError as error:
                     raise ValueError(
                         f"Invalid history record at line {number}."
@@ -72,7 +133,7 @@ class HistoryStore:
 
                 self._messages[record["message_id"]] = record
 
-    def append(self, message: dict[str, str]) -> bool:
+    def append(self, message: dict[str, object]) -> bool:
         """Append a validated message to persistent history.
 
         Args:
@@ -96,8 +157,10 @@ class HistoryStore:
 
         self.path.parent.mkdir(parents=True, exist_ok=True)
 
+        stored = self._serialize_record(record)
+
         with self.path.open("a", encoding="utf-8") as file:
-            file.write(json.dumps(record, ensure_ascii=False) + "\n")
+            file.write(json.dumps(stored, ensure_ascii=False) + "\n")
 
         self._messages[message_id] = record
 
@@ -105,7 +168,7 @@ class HistoryStore:
 
     def load_conversation(
         self, contact_id: str,
-    ) -> list[dict[str, str]]:
+    ) -> list[dict[str, object]]:
         """Retrieve messages exchanged with a specific contact.
 
         Args:

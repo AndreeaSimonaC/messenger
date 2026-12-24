@@ -38,6 +38,7 @@ class ApplicationController(QObject):
     contact_operation_requested = Signal(str, str)
     blocked_contacts_requested = Signal()
     send_message_requested = Signal(str, str)
+    send_image_requested = Signal(str, str)
     acknowledge_message_requested = Signal(str)
 
     def __init__(self) -> None:
@@ -119,6 +120,7 @@ class ApplicationController(QObject):
         self.signup_requested.connect(self._worker.signup)
         self.logout_requested.connect(self._worker.logout)
         self.send_message_requested.connect(self._worker.send_message)
+        self.send_image_requested.connect(self._worker.send_image)
         self.acknowledge_message_requested.connect(
             self._worker.acknowledge_message,
         )
@@ -715,7 +717,9 @@ class ApplicationController(QObject):
         conversation.send_requested.connect(
             self.send_message_requested.emit,
         )
-
+        conversation.send_image_requested.connect(
+            self.send_image_requested.emit,
+        )
         window = ConversationWindow(conversation, self.buddy_list)
         self._conversations[contact_id] = window
 
@@ -789,7 +793,7 @@ class ApplicationController(QObject):
             window.show()
 
     @Slot(dict)
-    def _message_sent(self, message: dict[str, str]) -> None:
+    def _message_sent(self, message: dict[str, object]) -> None:
         """Display a message accepted by the server.
 
         Args:
@@ -816,7 +820,7 @@ class ApplicationController(QObject):
             window.conversation.show_send_error(error)
 
     def _save_message(
-        self, message: dict[str, str],
+        self, message: dict[str, object],
     ) -> bool | None:
         """Save a sent or received message to local history.
 
