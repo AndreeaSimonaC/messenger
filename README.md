@@ -1,15 +1,6 @@
-<p align="center">
-  <img src="assets/branding/Port2KLogo.png"
-       alt="Port2K" width="450">
-</p>
-
-<h3 align="center">
-  Welcome back, stranger.
-</h3>
-
-<p align="center">
-  Good times never go offline.
-</p>
+<p align="center"><img src="assets/branding/Port2KLogo.png" alt="Port2K" width="450"></p>
+<h3 align="center"> Welcome back, stranger.</h3>
+<p align="center">Good times never go offline.</p>
 
 ---
 
@@ -22,23 +13,13 @@ Port2K is developed as a university Python project using a client-server archite
 ## Technology Stack
 
 - **Language:** Python 3.11
-- **Networking:** TCP sockets, Multithreading, JSON
+- **Networking:** TCP sockets, multithreading, JSON
 - **GUI:** PySide6, Qt Style Sheets (QSS)
 - **Storage:** SQLite, JSON Lines (JSONL)
-- **Security:** Argon2id, TLS (ssl), Cryptography
+- **Security:** Argon2id, TLS, X25519, Ed25519, HKDF-SHA256, AES-256-GCM
+- **Multimedia:** Pillow, PySide6 GIF rendering
 - **Testing & Code Quality:** unittest, Ruff
 - **Version Control:** Git, GitHub
-
-### Cryptography & Multimedia
-
-- Argon2id password hashing
-- TLS-protected connections
-- X25519 key exchange
-- Ed25519 identity keys
-- HKDF-SHA256 key derivation
-- AES-256-GCM authenticated encryption
-- Pillow image processing
-- PySide6 animated GIF rendering
 
 ## Development Setup
 
@@ -68,21 +49,8 @@ Install project dependencies:
 
 ### Implementation
 
-#### Visual Identity
-
-🟣 Designed an original logo and application icon using Adobe Illustrator.  
-🟣 Established a retro Y2K visual direction inspired by early instant messaging applications.  
-🟣 Exported transparent PNG assets for future GUI integration.  
-
-#### Development Environment
-
-🔵 Configured Visual Studio Code on Windows.  
-🔵 Selected Python 3.11 for compatibility with future external dependencies.  
-🔵 Created an isolated virtual environment (`.venv`).  
-🔵 Configured the Python interpreter in VS Code.  
-🔵 Created `requirements.txt` for dependency management.  
-
-The initial Python installation was based on MSYS2/MinGW. It was replaced as the project interpreter with native Windows Python to reduce potential compatibility issues with binary packages such as PySide6 and cryptography.
+🟣 Designed an original logo, application icon and retro Y2K visual identity using Adobe Illustrator.  
+🔵 Configured the Python 3.11 development environment, virtual environment and project dependencies.
 
 #### Project Structure
 
@@ -107,14 +75,6 @@ The server will manage connections and route messages, while clients will handle
 🔵 Created a `.gitignore` file to exclude virtual environments, generated files, private keys, local user data and development artifacts.  
 🟢 Established an incremental development roadmap.  
 🟢 Created and pushed the initial project commit.  
-
-### Validation
-
-🔵 Verified Python and Git installations.  
-🔵 Created and activated the virtual environment.  
-🔵 Successfully imported the required standard library modules: socket, threading, json, uuid and logging.  
-🔵 Verified that the virtual environment was excluded from Git.  
-🟢 Successfully committed and pushed the initial project structure to GitHub.  
 
 ## Phase 1 - Client-Server Architecture
 
@@ -153,16 +113,6 @@ The server will manage connections and route messages, while clients will handle
 🔵 Introduced type annotations throughout the implementation.  
 🔵 Configured Ruff using pyproject.toml.  
 🔵 Created requirements-dev.txt for development dependencies.  
-
-### Validation
-
-🟢 Verified simultaneous client connections.  
-🟢 Verified unique client identifiers.  
-🔵 Tested JSON serialization and consecutive message transmission.  
-🔵 Tested fragmented TCP message reception.  
-🔵 Verified connection registry cleanup.  
-🔵 Successfully passed automated networking tests and Ruff checks.  
-
 
 ## Phase 1.1 - Graphical User Interface Prototype
 
@@ -210,14 +160,6 @@ The server will manage connections and route messages, while clients will handle
 🟣 Implemented an original interface inspired by classic desktop instant messengers.  
 🟣 Preserved Port2K's independent branding and graphical identity.  
 
-### Validation
-
-🔵 Verified window navigation and graphical application startup.  
-🔵 Tested local registration and sign-in form validation.  
-🟣 Verified contact filtering and expandable contact groups.  
-🟣 Tested theme application and branding asset integration.  
-🔵 Verified that the GUI prototype passed Ruff checks.  
-
 ## Phase 1.2 - Database & Authentication
 
 **Status:** Completed
@@ -244,7 +186,6 @@ The server will manage connections and route messages, while clients will handle
 🔵 Database files and private TLS keys are excluded from version control.  
 🔵 Network requests use parameterized SQL operations through the server.  
 🔵 Passwords are not retained by the Remember ID feature.  
-
 
 ## Phase 1.3 - Contacts, Presence & Profile Management
 
@@ -306,16 +247,6 @@ The server will manage connections and route messages, while clients will handle
 🔵 Implemented persistent contact privacy restrictions.  
 🔵 Protected private account information from other users.  
 
-### Validation
-
-🔵 Automated database and networking tests.  
-🔵 Authentication and session lifecycle tests.  
-🔵 Friendship and presence synchronization tests.  
-🔵 Profile and avatar validation tests.  
-🔵 Contact removal and blocking tests.  
-🔵 Manual testing using multiple graphical clients.  
-🟢 PEP 8 and PEP 257 compliance checks using Ruff.  
-
 ## Phase 2 - Real-Time Text Messaging
 
 **Status:** Completed
@@ -359,14 +290,6 @@ The server will manage connections and route messages, while clients will handle
 🔵 Prevented communication between blocked accounts.  
 🔵 Prevented sender identity spoofing.  
 🔵 Maintained TLS-protected message transmission.  
-
-### Validation
-
-🔵 Automated message validation tests.  
-🔵 Automated protocol and message routing tests.  
-🔵 Manual testing using multiple graphical clients.  
-🔵 Verified real-time message transmission and reception.  
-🟢 PEP 8 and PEP 257 compliance checks using Ruff.  
 
 ## Phase 3 - Persistent Message History
 
@@ -412,24 +335,16 @@ The server will manage connections and route messages, while clients will handle
 🔵 Enforced existing friendship and blocking restrictions.  
 🔵 Excluded local message history from version control.  
 
-### Validation
-
-🔵 Automated message history persistence tests.  
-🔵 Automated account isolation and conversation filtering tests.  
-🔵 Automated duplicate message prevention tests.  
-🔵 Automated pending message delivery tests.  
-🔵 Automated delivery acknowledgment tests.  
-🔵 Manual testing using multiple graphical clients.  
-🟢 PEP 8 and PEP 257 compliance checks using Ruff.  
-
 ## Phase 4 - Graphical User Interface
 
 **Status:** Completed
 
-The GUI was developed in the previous phases to make it easier
-to visualize and test each new feature as it was implemented.
-Future interface changes will be made if needed along 
-with the next steps.
+The graphical user interface was developed incrementally 
+throughout the previous phases to support the visualization, 
+integration and testing of each feature. The final interface 
+integrates authentication, contact management, real-time 
+messaging, conversation history and multimedia 
+communication within a consistent retro-inspired design.
 
 ### Implementation
 
@@ -440,15 +355,6 @@ with the next steps.
 🟢 Implemented conversation history viewing and contact filtering.  
 🔵 Maintained GUI responsiveness through a dedicated network worker.  
 🟣 Applied consistent retro-inspired graphical styling.  
-
-### Validation
-
-🟢 Verified message composition, transmission and reception.  
-🟢 Verified sender identification and conversation formatting.  
-🟢 Verified recipient selection and conversation navigation.  
-🟢 Verified persistent conversation history viewing.  
-🔵 Verified graphical application stability using multiple clients.  
-🟢 PEP 8 and PEP 257 compliance checks using Ruff.  
 
 ## Phase 5 - End-to-End Encryption
 
@@ -516,39 +422,9 @@ with the next steps.
 🔵 Message metadata remains authenticated and validated.  
 🔵 Existing TLS protection provides an additional transport security layer.  
 
-### Validation
-
-🔵 Automated cryptographic utility tests.  
-🔵 Automated private key storage tests.  
-🔵 Automated public key registration and distribution tests.  
-🔵 Automated identity fingerprint and trust storage tests.  
-🔵 Automated conversation key derivation tests.  
-🔵 Automated message encryption and decryption tests.  
-🔵 Tested rejection of modified ciphertext and metadata.  
-🔵 Verified encrypted real-time and offline message transmission.  
-🔵 Verified compatibility with persistent message history.  
-🔵 Successfully passed 249 automated tests at the completion of Phase 5.  
-🟢 PEP 8 and PEP 257 compliance checks using Ruff.  
-
-### Current Limitations
-
-The server can access routing metadata but does not need access to
-plaintext message content.
-
-Local message history is stored in decrypted form on the client device.
-End-to-end encryption does not provide encryption of local history files.
-
-Identity verification utilities are implemented at the client logic level.
-Independent fingerprint verification is required to establish trust
-beyond the server-provided public keys.
-
-The current implementation uses persistent conversation keys and does
-not implement forward secrecy or automatic private key recovery.
-
-
 ## Phase 6 - Multimedia Support
 
-**Status:** In Progress
+**Status:** Completed
 
 ### Implementation
 
@@ -602,15 +478,6 @@ available without the external collection.
 🔵 Preserved unfinished text drafts during image transmission.  
 🔵 Maintained GUI responsiveness through the dedicated network worker.  
 
-#### Image Validation
-
-🔵 Implemented image format validation using Pillow.  
-🔵 Introduced a maximum attachment size of 5 MiB.  
-🔵 Introduced maximum image dimensions of 4096 × 4096 pixels.  
-🔵 Implemented rejection of corrupted and unsupported image files.  
-🔵 Implemented rejection of animated image attachments.  
-🔵 Added attachment validation and transmission error handling.  
-
 #### Multimedia Encryption
 
 🟢 Implemented end-to-end encryption of image content.  
@@ -642,33 +509,19 @@ available without the external collection.
 🔵 Existing TLS protection provides an additional transport security layer.  
 🔵 Local multimedia history remains isolated by account.  
 
-### Current Limitations
+## Security Model & Scope
 
-- Supported attachment formats: PNG and JPEG.
-- Maximum attachment size: 5 MiB.
-- Maximum image dimensions: 4096 × 4096 pixels.
-- Maximum inline preview dimensions: 260 × 220 pixels.
-- Animated GIFs are supported through the local emoticon catalog, not as image attachments.
-- Local image history is stored using Base64 encoding, which does not provide encryption at rest.
-- General file attachments, audio and video transmission are outside the current implementation.
+Port2K implements end-to-end encrypted communication for text and image messages, combined with TLS-protected client-server connections.
 
-### Validation
+- Message content is encrypted and decrypted exclusively on client devices.
+- The server manages authentication, public key distribution, routing metadata and encrypted pending messages.
+- Private cryptographic keys are stored locally using password-protected serialization.
+- Contact identity fingerprints and key change detection support identity verification.
+- Independent fingerprint verification is required to establish trust beyond server-provided public keys.
+- Local conversation history is stored in decrypted form and is not encrypted at rest.
+- Persistent conversation keys are used without automatic key rotation or forward secrecy.
 
-🔵 Automated emoticon catalog loading and shortcut recognition tests.  
-🔵 Automated missing catalog and missing image tests.  
-🔵 Automated image format, size and dimension validation tests.  
-🔵 Automated image encryption and decryption tests.  
-🔵 Tested rejection of modified ciphertext, metadata and payload types.  
-🔵 Automated image history persistence and duplicate prevention tests.  
-🔵 Verified compatibility with existing text messages and emoticons.  
-🔵 Verified encrypted online and offline image delivery through TLS.  
-🔵 Verified mixed text and image conversations.  
-🔵 Verified blocked contact restrictions and invalid attachment rejection.  
-🔵 Verified transmission of images approaching the 5 MiB attachment limit.  
-🔵 Verified size-bounded pending message delivery and acknowledgment.  
-🔵 Successfully passed all 293 automated tests.  
-🟢 PEP 8 and PEP 257 compliance checks using Ruff.  
-
+The application focuses on secure one-to-one text and image communication. Additional communication methods and security enhancements are documented in the optional future development roadmap.
 
 ## Development Progress
 
@@ -741,13 +594,8 @@ available without the external collection.
     - [x] 6.3.3 - Persistent Image History 🟢
     - [x] 6.3.4 - Multimedia History Rendering 🟢
   - [x] 6.4 - Final Testing & Documentation 🔵
-    - [x] 6.4.1 - Automated Unit Tests 🔵
-    - [x] 6.4.2 - Network Integration Tests 🔵
-    - [x] 6.4.3 - Code Quality & Ruff Validation 🔵
-    - [x] 6.4.4 - Manual Graphical Testing 🔵
-    - [x] 6.4.5 - Technical Documentation 🔵
 
-### Optional Future Features
+## Extended Features & Future Development
 
 #### Messaging & Conversation
 
